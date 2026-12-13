@@ -23,14 +23,24 @@ from stellaris_autopilot.direct import NATIVE_ACTIONS, ORDER_KINDS, OWNERSHIP_HE
 from stellaris_autopilot.direct_mcp import build_direct_server
 from stellaris_autopilot.direct_orders import render_target_events
 from stellaris_autopilot.knowledge import GameKnowledge
-from stellaris_autopilot.native import NativeResearchBridge, PINNED_EXE_SHA256
+from stellaris_autopilot.native import NativeResearchBridge
+from stellaris_autopilot.native_builds import build_for_executable
 from stellaris_autopilot.owned_process import OwnedGameProcess, check_steam_session, launch_game
 from stellaris_autopilot.profile_settings import seed_profile_settings
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_KNOWLEDGE_BUNDLE = REPO_ROOT / "artifacts" / "qs-game-knowledge.json"
+DEFAULT_KNOWLEDGE_FALLBACK = REPO_ROOT / "artifacts" / "qs-game-knowledge-462.json"
 DEFAULT_GAME = Path(r"D:\steam\steamapps\common\Stellaris")
+
+
+def _default_knowledge_bundle() -> Path:
+    if DEFAULT_KNOWLEDGE_BUNDLE.is_file():
+        return DEFAULT_KNOWLEDGE_BUNDLE
+    if DEFAULT_KNOWLEDGE_FALLBACK.is_file():
+        return DEFAULT_KNOWLEDGE_FALLBACK
+    return DEFAULT_KNOWLEDGE_BUNDLE
 
 
 def put(path: Path, text: str):
@@ -62,7 +72,7 @@ def prepare_profile(store: CampaignStore, session: dict, *, allowed_native_actio
         "desc": "QS persistent campaign", "date": checkpoint["date"],
     }))
     seed_profile_settings(userdir)
-    descriptor = 'name="QS persistent command bridge"\nversion="0.2"\nsupported_version="4.5.*"\n'
+    descriptor = 'name="QS persistent command bridge"\nversion="0.2"\nsupported_version="4.6.*"\n'
     mod = userdir / "mod" / "qs_campaign_bridge"
     put(mod / "descriptor.mod", descriptor)
     put(userdir / "mod" / "qs_campaign_bridge.mod", descriptor + f'path="{mod.as_posix()}"\n')
@@ -117,7 +127,11 @@ def launch_owned(store: CampaignStore, game_dir: Path) -> OwnedGameProcess:
     if not check_steam_session():
         raise CampaignError("Steam is not signed in; sign in to the Steam client, then reconnect")
     executable = game_dir / "stellaris.exe"
-    if hashlib.sha256(executable.read_bytes()).hexdigest() != PINNED_EXE_SHA256:
+    try:
+        build = build_for_executable(executable)
+    except (OSError, ValueError):
+        build = None
+    if build is None or build.observation_only:
         raise CampaignError("Unsupported game executable; persistent native control is disabled")
     userdir = store.root / "userdir"
     redirect = game_dir / "userdir.txt"
@@ -140,8 +154,11 @@ def main():
     parser.add_argument("--non-ironman", action="store_true")
     parser.add_argument("--recover-last-checkpoint", action="store_true")
     parser.add_argument("--game-dir", type=Path, default=DEFAULT_GAME)
-    parser.add_argument("--knowledge-bundle", type=Path,
-                        help="Optional GameKnowledge JSON; default: <repo>/artifacts/qs-game-knowledge.json when present")
+    parser.add_argument(
+        "--knowledge-bundle",
+        type=Path,
+        help="Optional GameKnowledge JSON; default: <repo>/artifacts/qs-game-knowledge.json or qs-game-knowledge-462.json when present",
+    )
     parser.add_argument("--reload-proof", type=Path)
     parser.add_argument("--status", action="store_true")
     parser.add_argument("--extended", action="store_true", help="Enable the new precise adapters under experimental validation")
@@ -176,7 +193,7 @@ def main():
             runtime = CampaignRuntime(store, session, config_path, process, native,
                                       format_verified=format_verified,
                                       game_dir=args.game_dir)
-            bundle = args.knowledge_bundle if args.knowledge_bundle is not None else DEFAULT_KNOWLEDGE_BUNDLE
+            bundle = args.knowledge_bundle if args.knowledge_bundle is not None else _default_knowledge_bundle()
             if args.knowledge_bundle is not None and not bundle.is_file():
                 raise CampaignError("The supplied knowledge bundle does not exist: " + str(bundle))
             knowledge = GameKnowledge.load(bundle) if bundle.is_file() else None

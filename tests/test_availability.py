@@ -357,3 +357,47 @@ def test_first_observe_can_defer_war_goals_and_starbases():
     assert shaped["war_goals"]["known"] is False and shaped["war_goals"]["reason"] == DEFER_REASON
     assert shaped["starbases"]["known"] is False and shaped["starbases"]["reason"] == DEFER_REASON
 
+
+def test_slot_definition_prefers_slot_key_when_potential_filters_earlier_slots():
+    # In 4.6.2, district_generator has ["slot_energy", "slot_energy_urban"] in definitions,
+    # but a planet where slot_energy is filtered by potential puts slot_energy_urban at slot_index 0.
+    state = {
+        "planets": [{
+            "id": "3", "name": "Earth", "colony": 0, "build_queue": 0, "zones_known": True,
+            "zones_by_id": {},
+            "zone_slots": [
+                {"district_id": "11", "district_type": "district_generator", "slots": [
+                    {"slot_index": 0, "occupied": False, "zone_slot_id": "1929", "slot_key": "slot_energy_urban"},
+                ]},
+            ],
+        }],
+        "construction": {"queues_by_id": {"0": {"type": "planet", "owner": 0, "location": {"type": 2, "id": 3}}}},
+    }
+    bundle = _bundle(
+        {"category": "districts", "id": "district_generator",
+         "definition": {"zone_slots": ["slot_energy", "slot_energy_urban"]}},
+        {"category": "zone_slots", "id": "slot_energy", "definition": {"included_zone_sets": ["energy"]}},
+        {"category": "zone_slots", "id": "slot_energy_urban", "definition": {"included_zone_sets": ["urban"]}},
+        {"category": "zones", "id": "zone_energy", "definition": {"zone_sets": ["energy"]}},
+        {"category": "zones", "id": "zone_research", "definition": {"zone_sets": ["urban"]}},
+    )
+    candidates, skipped = build_candidates(state, bundle)
+    zone_candidates = [item for item in candidates if item["kind"] == "convert_zone"]
+    assert [(item["district_id"], item["slot_index"], item["target_zone"]) for item in zone_candidates] == [
+        ("11", 0, "zone_research"),
+    ]
+    assert "zones" not in skipped
+    results = [{
+        "kind": "convert_zone", "planet_id": "3", "district_id": "11", "slot_index": 0,
+        "target_zone": "zone_research", "allowed": True, "enactable": True, "known": True,
+    }]
+    shaped = shape_availability(state, bundle, results, queried=True)
+    slot = shaped["zones"]["planets"][0]["districts"][0]["slots"][0]
+    assert slot["slot_key"] == "slot_energy_urban"
+    assert slot["zone_slot_id"] == "1929"
+    assert slot["available_zones"] == [{"zone_id": "zone_research", "enactable": True, "cost": {}}]
+    brief = apply_observation_view({"snapshot": "s", "state": {**state, "availability": shaped}}, "brief")["state"]
+    brief_slot = brief["planets"][0]["zone_slots"][0]["slots"][0]
+    assert brief_slot["slot_key"] == "slot_energy_urban"
+    assert brief_slot["zone_slot_id"] == "1929"
+

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import re
 
+from .native_profile_462 import CORONA_BOREALIS_462_SHA256, render_462_source
+
 
 LEGACY_SHA256 = "400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83"
 CYGNUS_453_SHA256 = "2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb"
@@ -87,6 +89,11 @@ class NativeBuild:
 _BUILDS = {
     LEGACY_SHA256: NativeBuild(LEGACY_SHA256, "Cygnus v4.5.2", False),
     CYGNUS_453_SHA256: NativeBuild(CYGNUS_453_SHA256, "Cygnus v4.5.3", True),
+    CORONA_BOREALIS_462_SHA256: NativeBuild(
+        CORONA_BOREALIS_462_SHA256,
+        "Corona Borealis v4.6.2",
+        False,
+    ),
 }
 
 
@@ -115,6 +122,8 @@ _JS_TOKEN = re.compile(r"/\*.*?\*/|//[^\n]*|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*
 def render_native_source(build: NativeBuild, root: Path) -> str:
     if build_for_hash(build.sha256) != build:
         raise ValueError("Unreviewed native profile")
+    if build.sha256 == CORONA_BOREALIS_462_SHA256:
+        return render_462_source(root, SOURCES + LEGACY_ONLY_SOURCES)
     source = "\n".join((Path(root) / name).read_text(encoding="utf-8") for name in SOURCES)
     if build.sha256 == LEGACY_SHA256:
         return "\n".join([source, *((Path(root) / name).read_text(encoding="utf-8")

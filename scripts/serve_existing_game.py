@@ -12,9 +12,25 @@ from pydantic import StrictBool
 # Serve this checkout's package, not whichever checkout the venv has installed.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from stellaris_autopilot.attached_runtime import resolve_user_dir
+from stellaris_autopilot.campaign import CampaignError
 from stellaris_autopilot.direct_mcp import build_direct_server
 from stellaris_autopilot.event_commands import EventCatalog
 from stellaris_autopilot.existing_session import ExistingGameSession
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_KNOWLEDGE_BUNDLES = (
+    REPO_ROOT / "artifacts" / "qs-game-knowledge.json",
+    REPO_ROOT / "artifacts" / "qs-game-knowledge-462.json",
+)
+
+
+def _default_knowledge_bundle() -> Path | None:
+    for candidate in DEFAULT_KNOWLEDGE_BUNDLES:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _event_catalog(game_dir, user_dir):
@@ -23,7 +39,13 @@ def _event_catalog(game_dir, user_dir):
 
     def provide():
         if not catalog:
-            catalog.append(EventCatalog.for_user_dir(game_dir, user_dir))
+            resolved_user_dir = user_dir
+            if resolved_user_dir is None:
+                try:
+                    resolved_user_dir = resolve_user_dir(game_dir, None)
+                except (CampaignError, OSError):
+                    resolved_user_dir = None
+            catalog.append(EventCatalog.for_user_dir(game_dir, resolved_user_dir))
         return catalog[0]
     return provide
 
@@ -37,18 +59,23 @@ def main():
     parser.add_argument("--extended", action="store_true")
     parser.add_argument("--allow-test-event", action="store_true",
                         help="Test saves only: authorize execute_action('fire_test_event') for one fixed vanilla event")
-    parser.add_argument("--knowledge-bundle", type=Path)
+    parser.add_argument(
+        "--knowledge-bundle",
+        type=Path,
+        help="Optional GameKnowledge JSON; default: <repo>/artifacts/qs-game-knowledge.json or qs-game-knowledge-462.json when present",
+    )
     parser.add_argument("--connect-timeout", type=float, default=120,
                         help="Initialization budget in seconds; file work and cleanup can take extra time")
     args = parser.parse_args()
+    knowledge_bundle = args.knowledge_bundle if args.knowledge_bundle is not None else _default_knowledge_bundle()
     session = ExistingGameSession(args.game_dir, args.state_dir, user_dir=args.user_dir,
-                                  pid=args.pid, extended=args.extended, knowledge_bundle=args.knowledge_bundle,
+                                  pid=args.pid, extended=args.extended, knowledge_bundle=knowledge_bundle,
                                   timeout_seconds=args.connect_timeout, test_events=args.allow_test_event)
     try:
         server = build_direct_server(args.state_dir / "not-connected.json", connection=session,
                                      context_provider=session.context,
                                      task_store_path=args.state_dir / "tasks.sqlite",
-                                     knowledge_provider=session.knowledge if args.knowledge_bundle is not None else None,
+                                     knowledge_provider=session.knowledge if knowledge_bundle is not None else None,
                                      event_catalog_provider=_event_catalog(args.game_dir, args.user_dir),
                                      existing_game=True)
         readonly = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)

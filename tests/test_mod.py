@@ -33,8 +33,13 @@ def test_mod_installer_copies_complete_bridge_and_generates_absolute_launcher(tm
     assert (installed / "common" / "on_actions" / "saa_on_actions.txt").is_file()
     assert (installed / "common" / "scripted_effects" / "saa_effects.txt").is_file()
     launcher = loads((mod_dir / "stellaris_ai_autopilot.mod").read_text(encoding="utf-8"))
+    descriptor = loads((installed / "descriptor.mod").read_text(encoding="utf-8"))
+    template = loads((MOD.parent / "stellaris_ai_autopilot.mod.template").read_text(encoding="utf-8"))
     assert Path(launcher.get("path")) == installed.resolve()
-    assert launcher.get("name") == loads((installed / "descriptor.mod").read_text()).get("name")
+    assert launcher.get("name") == descriptor.get("name")
+    assert descriptor.get("supported_version") == "v4.6.*"
+    assert launcher.get("supported_version") == "v4.6.*"
+    assert template.get("supported_version") == "v4.6.*"
     assert "installed" in capsys.readouterr().out
 
 

@@ -6,12 +6,12 @@
 
 ## 适用构建与范围
 
-- 实机验收构建：`Cygnus v4.5.2 (9776)`，Windows，Python 3.12，Frida 17.9.4。
-- 原生适配器固定校验 `stellaris.exe` 的 SHA-256 `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`；不匹配就拒绝原生调用。
+- 实机验收构建：`Cygnus v4.5.2 (9776)`（`stellaris.exe` SHA-256 `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`），Windows，Python 3.12，Frida 17.9.4。
+- 4.6.2 适配目标：`Corona Borealis v4.6.2 (9281)`（`stellaris.exe` SHA-256 `acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`，`47,419,512` 字节），对应完整原生配置（`observation_only=False`，经 `src/stellaris_autopilot/native_profile_462.py` 映射并带 78 条守卫）。`launch_owned()` 现通过 `build_for_executable()` 识别受审查构建，拒绝未匹配构建以及 `observation_only=True` 的 `Cygnus v4.5.3`（`2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb`）。4.6.2 持久战役的实机重载证明（`--reload-proof`）待本机运行 4.6.2 游戏时实机验证。
 - 当前只支持玩家国家 `0`、单人、非铁人。明确多人或铁人存档会被拒绝；模式未知时需要本地显式确认。
 - 内阁、传统和飞升选择继续由用户决定。固定版本、固定样本的结果不能外推为全部 DLC、全部起源/特殊建筑/舰种或未来版本均已支持。
 
-2026-11-02 的完整回归为 **1628 passed, 3 skipped**（Windows JUnit），`ruff check src tests`、`git diff --check` 与 wheel/sdist 核对通过。验证记录不随源码分发。
+2026-11-02 的 4.5.2 完整回归为 **1628 passed, 3 skipped**（Windows JUnit），`ruff check src tests`、`git diff --check` 与 wheel/sdist 核对通过。验证记录不随源码分发。
 
 ## 安装与启动
 
@@ -63,7 +63,7 @@ MCP 客户端配置示例（路径按本机替换，`cwd` 指向仓库根目录�
 
 ## 知识库（可选）
 
-`--knowledge-bundle` 指向本地 `GameKnowledge` JSON。默认尝试仓库相对路径 `artifacts/qs-game-knowledge.json`，不存在则不启用知识工具；显式指定的路径不存在会直接报错。知识 JSON 体积较大，**不随仓库分发**，不要提交到 git。它包含本机游戏定义与本地化编译结果，只用于检索建筑、区划、科技、飞升、传统、内阁、舰船、经济、外交和危机等定义，不会授予任何操作权限。官方 Wiki 与灰机 Wiki 正文未导入（0 条），不能宣称已抓取全部正文。
+`--knowledge-bundle` 指向本地 `GameKnowledge` JSON。默认依次尝试仓库相对路径 `artifacts/qs-game-knowledge.json` 与 `artifacts/qs-game-knowledge-462.json`，均不存在则不启用知识工具；显式指定的路径不存在会直接报错。知识 JSON 体积较大，**不随仓库分发**，不要提交到 git。它包含本机游戏定义与本地化编译结果，只用于检索建筑、区划、科技、飞升、传统、内阁、舰船、经济、外交和危机等定义，不会授予任何操作权限。官方 Wiki 与灰机 Wiki 正文未导入（0 条），不能宣称已抓取全部正文。
 
 ## 日常 MCP 工具
 
@@ -110,14 +110,14 @@ campaign/
     save games/qs_campaign/<检查点ID>.sav
 ```
 
-`userdir/` 下的 `settings.txt` 和 `pdx_settings.txt` 是用户配置副本，不是启动器模板。`prepare_profile()` 调用 `seed_profile_settings()`：
+`userdir/` 下的 `settings.txt` 和 `pdx_settings.txt` 是用户配置副本，不是启动器模板。`prepare_profile()` 现为其临时 `qs_campaign_bridge` 写入 `supported_version="4.6.*"`，并调用 `seed_profile_settings()`：
 
 - 已有文件保持原字节，不覆盖；
 - 缺失文件只从 Windows Documents 的 `Paradox Interactive/Stellaris` 用户目录复制同名文件；
 - 源文件不存在时不创建，交给游戏生成默认配置；
 - Documents 路径通过 Windows shell known folder（`SHGetFolderPathW`）获取；非 Windows 或无法获取时跳过复制。
 
-因此启动器不再写入测试用 1024x768/60/30 图形模板；重新连接不会改写用户的分辨率、全屏/无边框、`refreshRate`/`refreshCap`、vsync 等显示偏好，启动失败也不会再次覆盖已有设置。
+因此启动器不再写入测试用 1024x768/60/30 图形模板；重新连接不会改写用户的语言（如 `l_simp_chinese`）、分辨率（如 `2560×1600` / `2560×1440`）、全屏/无边框、`refreshRate`/`refreshCap`、vsync 等显示偏好，启动失败也不会再次覆盖已有设置。
 
 `manifest.json` 的 `campaign_id`、`country_id`、`game_version` 必须与每个检查点匹配。首次导入和后续检查点均要求选定国家是存档中唯一可识别的人类玩家；未知游戏模式依赖用户已提供的单人、非铁人确认。
 

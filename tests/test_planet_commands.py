@@ -365,3 +365,46 @@ zones={4={type=zone_default}} buildings={}
     assert [slot["occupied"] for slot in slots["10"]["slots"]] == [True, False, False]
     assert slots["11"]["district_type"] == "district_generator"
     assert slots["11"]["slots"] == [{"slot_index": 0, "occupied": False}]
+
+
+def test_convert_zone_resolves_and_verifies_462_zone_slot_handle(snapshot):
+    planet = snapshot["planets_by_id"]["3"]
+    planet["zones_by_id"]["4"].update({"zone_slot_id": "356", "slot_key": "slot_city_government"})
+    planet["zone_slots"] = [{
+        "district_id": "10",
+        "district_type": "district_city",
+        "slots": [
+            {"slot_index": 0, "occupied": True, "zone_id": "4", "type": "zone_default",
+             "zone_slot_id": "356", "slot_key": "slot_city_government"},
+            {"slot_index": 1, "occupied": False, "zone_slot_id": "357", "slot_key": "slot_city_01"},
+        ],
+    }]
+    resolved = resolve_planet_command(snapshot, planet_request(
+        "convert_zone", planet_id="3", district_id="10", slot_index=1, target_zone="zone_factory"))
+    assert resolved.zone_slot_id == "357"
+    assert resolved.to_dict()["zone_slot_id"] == "357"
+    assert native_planet_payload(resolved, TOKEN)["zone_slot_id"] == "357"
+
+    after = deepcopy(snapshot)
+    item = {
+        "id": "7", "queue_id": "0", "paying_country": "0", "progress": 0, "progress_needed": 360,
+        "resources": {"minerals": 400, "exotic_gases": 100},
+        "buildable_type": "buildable_zone",
+        "buildable": {"zone": "zone_factory", "planet": 0, "district": 10, "zone_slot": 357},
+        "target": {"planet_id": "3", "colony_id": "0"},
+    }
+    set_items(after, [item])
+    after["resources"]["minerals"] -= 400
+    after["resources"]["exotic_gases"] -= 100
+    assert verify_planet_command(snapshot, after, resolved)
+
+    # Positional slot_index (1) must NOT satisfy a 4.6.2 slot whose handle is 357.
+    wrong = deepcopy(after)
+    wrong["construction"]["items_by_id"]["7"]["buildable"]["zone_slot"] = 1
+    wrong["construction"]["queues_by_id"]["0"]["items"][0]["buildable"]["zone_slot"] = 1
+    assert not verify_planet_command(snapshot, wrong, resolved)
+
+    # Occupied slot resolution via zone_id alone also preserves zone_slot_id.
+    occupied_resolved = resolve_planet_command(snapshot, planet_request(
+        "convert_zone", planet_id="3", zone_id="4", target_zone="zone_research_unity"))
+    assert occupied_resolved.zone_slot_id == "356"

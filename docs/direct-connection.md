@@ -4,6 +4,8 @@
 
 本机在 **Cygnus v4.5.2 (9776)**、单人、非铁人、独立用户目录和存档副本中验证了以下引擎入口。游戏内 Mod 与 Python/MCP 之间通过引擎自带的命令文件通信；这不是官方网络 API。
 
+> **多版本说明**：下文底层实测结果基于 `Cygnus v4.5.2 (9776)`。当前附加与直连架构同时覆盖 `Cygnus v4.5.3`（`observation_only` 受限观察）与 `Corona Borealis v4.6.2 (9281)`（完整原生配置 `src/stellaris_autopilot/native_profile_462.py`，SHA-256 `acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`，78 条实时代码守卫；4.6.2 实机运行待本机运行 4.6.2 游戏时实机验收，详见 [compatibility.md](compatibility.md) 与 [usage-4.6.2.md](usage-4.6.2.md)）。`scripts/serve_existing_game.py` 已支持按 `settings.txt` 自动识别 `l_simp_chinese` 并回退读取 `artifacts/qs-game-knowledge-462.json`。
+
 ```text
 MCP 固定动作 → 原子替换 qs_direct_inbox.txt
                    ↓

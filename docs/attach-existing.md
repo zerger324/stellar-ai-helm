@@ -37,7 +37,8 @@ uv run python scripts/serve_existing_game.py `
 - `--state-dir` 必填：保存附加会话、`direct.json`、`before-attachment.sav` 和检查点记录；不要把游戏本体或用户目录指向这里。
 - `--user-dir` 可选：不填时从 `game-dir\userdir.txt` 或默认 Documents 目录解析；必须与游戏当前实际使用的用户目录一致。
 - `--pid` 可选：本机有多个 `stellaris.exe` 时明确选择；模型不能填写或猜测。
-- `--extended` 与直连模式相同；`--knowledge-bundle` 可选。
+- `--extended` 与直连模式相同；`--knowledge-bundle` 可选（省略时默认依次查找 `artifacts/qs-game-knowledge.json` 与 `artifacts/qs-game-knowledge-462.json`）。
+- 简体中文事件文本：`serve_existing_game.py` 会按解析后的用户目录读取 `settings.txt`（例如 `language="l_simp_chinese"` 自动加载 `localisation/simp_chinese`，回退 `english`）用于待处理事件描述，并兼容 `2560×1600` / `2560×1440` 环境。
 - `--connect-timeout` 可选，默认 120 秒（范围 5–120 秒），是 `connect_game()` 的初始化预算，不是严格的墙钟取消期限。进程检查和原生 RPC 等待会按剩余预算收紧；文件解析、同步清理等本地步骤仍可能额外耗时，因此不承诺到点强制中断。MCP 握手和工具暴露不等待游戏。
 
 MCP 客户端配置示例（路径按本机替换，`cwd` 指向仓库根目录）：
@@ -82,16 +83,19 @@ MCP 客户端配置示例（路径按本机替换，`cwd` 指向仓库根目录�
 不得通过 SQL、删锁、修改版本文字或放宽 hash pin 来绕过检查。
 `unsupported_game_build` 需要验证这个构建的原生函数地址、对象布局和运行结果；
 **重建机制知识包不能让原生桥兼容新版本**。
-当前精确 hash 表保留 Cygnus v4.5.2；新增 Cygnus v4.5.3 的受限观察接入：
-56 个函数/全局/vtable 地址按当前代码重新定位，注入脚本在创建原生函数或 hook 之前，
-检查实际加载镜像中 32 个函数的前 32 字节，防止磁盘已更新而运行进程仍是旧版。
+当前精确 hash 表覆盖三个受审查构建：
+
+- **`Cygnus v4.5.2 (9776)`**（`400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`）：原始完整原生构建，已在本机完成实机控制验收。
+- **`Cygnus v4.5.3`**（`2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb`）：受限观察接入（`observation_only=True`，`control_scope=observation_pause_checkpoint_only`）。56 个函数/全局/vtable 地址按 4.5.3 代码重新定位，注入脚本在创建原生函数或 hook 之前，检查实际加载镜像中 32 个函数的前 32 字节，防止磁盘已更新而运行进程仍是旧版。
+- **`Corona Borealis v4.6.2 (9281)`**（`acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`，`47,419,512` 字节）：完整原生命令配置（`observation_only=False`），通过 `src/stellaris_autopilot/native_profile_462.py` 重定位并附带 78 条实时代码前缀守卫；`scan_native_profile.py --require-462`（78/78 磁盘签名命中）、Node VM 模拟测试、4.6.2 存档解析（`districts.<id>.zone_slots` → `zone_slots` → `zones`、`buildable_zone.zone_slot` 句柄、0 进度科研队列省略 `progress`、`active_policies`）与 4.6.2 知识包已离线验证，**实机运行验收待本机运行 4.6.2 游戏时执行**。未来 `4.6.*` 补丁后可用 `scripts/scan_native_profile.py <path-to-stellaris.exe>` 验证 SHA-256 与 78 条代码前缀签名。
+
 profile、地址和能力由宿主选择，不是 MCP 参数。源码地址库存变化会拒绝生成脚本。
 
 4.5.3 当前只允许观察、验证暂停为 true、连接探针和保存检查点，摘要标记
 `control_scope=observation_pause_checkpoint_only`。舰队命令、建设、造舰、研究选择和推进时间均拒绝；
 DirectConnection、原生 Python submit 和脚本 RPC 都有能力检查。
 连接先检查窗口绑定回执中的暂停状态；未暂停或无法证明暂停时，不请求 dump 或加载会话事件。
-静态定位和只读内存核验不等于实机控制通过，玩法命令需逐类取得真实后置条件证据后再开放。
+静态定位和只读内存核验不等于实机控制通过，玩法命令需逐类取得真实后置条件证据后再开放。4.6.2 与 4.5.2 的工具说明分见 [usage-4.6.2.md](usage-4.6.2.md) 与 [usage-4.5.2.md](usage-4.5.2.md)。
 
 连接成功、失败、取消完成、检测到 stale、断开和服务关闭都会更新 `connection-progress.json`。
 普通 `attached_status()` 使用服务内存状态；进度文件用于本机诊断，不能把上次服务遗留的文件当作当前已连接。

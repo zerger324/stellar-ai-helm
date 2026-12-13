@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stellar-ai-helm"
 version = "0.1.0"
-description = "MCP server that drives Stellaris 4.5.2 through the game's native command paths while the game is running"
+description = "MCP server that drives Stellaris 4.5 / 4.6 through the game's native command paths while the game is running"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

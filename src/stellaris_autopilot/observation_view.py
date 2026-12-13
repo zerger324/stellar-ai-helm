@@ -388,7 +388,7 @@ def _availability_zone_slots(state: dict, planet_id: str):
                 available, generic = _split(slot.get("available_zones") or [])
                 if generic:
                     generic_total += generic
-                entry = {key: slot[key] for key in ("slot_index", "slot_key", "occupied", "current")
+                entry = {key: slot[key] for key in ("slot_index", "slot_key", "zone_slot_id", "occupied", "current")
                          if key in slot}
                 entry["available_zones"] = available
                 if generic:

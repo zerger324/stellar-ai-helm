@@ -507,3 +507,23 @@ def test_session_forwards_has_accepted_operations():
     from stellaris_autopilot.existing_session import _METHODS
     assert "has_accepted_operations" in _METHODS
 
+
+def test_serve_existing_game_event_catalog_resolves_user_dir_language(tmp_path):
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "serve_existing_game.py"
+    spec = importlib.util.spec_from_file_location("serve_existing_game_test", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    game_dir = tmp_path / "game"
+    user_dir = tmp_path / "user"
+    (game_dir / "localisation" / "simp_chinese").mkdir(parents=True)
+    user_dir.mkdir(parents=True)
+    (game_dir / "userdir.txt").write_text(str(user_dir), encoding="utf-8")
+    (user_dir / "settings.txt").write_text('language="l_simp_chinese"\n', encoding="utf-8")
+
+    catalog = mod._event_catalog(game_dir, None)()
+    assert catalog.language == "simp_chinese"
+

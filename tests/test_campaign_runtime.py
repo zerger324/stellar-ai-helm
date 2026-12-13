@@ -359,3 +359,26 @@ def test_bad_or_missing_format_report_is_not_accepted(tmp_path, text):
     assert validate_format_proof(path, manifest) is False
     path.write_text(text, encoding="utf-8")
     assert validate_format_proof(path, manifest) is False
+
+
+def test_reload_report_uses_build_for_hash_and_rejects_observation_only(tmp_path, monkeypatch):
+    import stellaris_autopilot.campaign_runtime as cr
+    from stellaris_autopilot.native_builds import CYGNUS_453_SHA256, NativeBuild
+
+    proof = reload_proof()
+    proof["exe_sha256"] = CYGNUS_453_SHA256
+    proof["game_version"] = "Cygnus v4.5.3"
+    proof["packaged"]["game_version"] = "Cygnus v4.5.3"
+    path = tmp_path / "proof453.json"
+    path.write_text(json.dumps(proof), encoding="utf-8")
+    assert validate_format_proof(path, copy.deepcopy(proof["packaged"])) is False
+
+    fake_462 = NativeBuild("c" * 64, "Corona Borealis v4.6.2", False)
+    monkeypatch.setattr(cr, "build_for_hash", lambda digest: fake_462 if digest == "c" * 64 else None)
+    proof_462 = reload_proof()
+    proof_462["exe_sha256"] = "c" * 64
+    proof_462["game_version"] = "Corona Borealis v4.6.2"
+    proof_462["packaged"]["game_version"] = "Corona Borealis v4.6.2"
+    path_462 = tmp_path / "proof462.json"
+    path_462.write_text(json.dumps(proof_462), encoding="utf-8")
+    assert validate_format_proof(path_462, copy.deepcopy(proof_462["packaged"])) is True

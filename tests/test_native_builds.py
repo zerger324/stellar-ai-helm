@@ -39,6 +39,7 @@ PACKAGE_DIR = Path(native_builds.__file__).parent
 TOKEN = "7" * 32
 LEGACY = native_builds.build_for_hash(native_builds.LEGACY_SHA256)
 CYGNUS = native_builds.build_for_hash(native_builds.CYGNUS_453_SHA256)
+CORONA = native_builds.build_for_hash(native_builds.CORONA_BOREALIS_462_SHA256)
 GUARD_ERROR = "Loaded game code does not match the reviewed native profile"
 GATE_ERROR = "This build permits observation, pause and checkpoints only"
 LOOKUP_ERROR = "Gameplay definitions use the versioned knowledge bundle"
@@ -328,16 +329,22 @@ def node_runs(node_binary, tmp_path_factory):
 # --------------------------------------------------------------------------- profiles
 
 
-def test_exact_hashes_select_the_two_reviewed_profiles():
-    assert LEGACY is not None and CYGNUS is not None
+def test_exact_hashes_select_the_reviewed_profiles():
+    assert LEGACY is not None and CYGNUS is not None and CORONA is not None
     assert (LEGACY.game_version, LEGACY.observation_only) == ("Cygnus v4.5.2", False)
     assert (CYGNUS.game_version, CYGNUS.observation_only) == ("Cygnus v4.5.3", True)
-    assert native_builds.supported_versions() == ["Cygnus v4.5.2", "Cygnus v4.5.3"]
-    for build in (LEGACY, CYGNUS):
+    assert (CORONA.game_version, CORONA.observation_only) == ("Corona Borealis v4.6.2", False)
+    assert native_builds.supported_versions() == [
+        "Cygnus v4.5.2",
+        "Cygnus v4.5.3",
+        "Corona Borealis v4.6.2",
+    ]
+    for build in (LEGACY, CYGNUS, CORONA):
         assert re.fullmatch(r"[0-9a-f]{64}", build.sha256)
-    assert LEGACY.sha256 != CYGNUS.sha256
+    assert len({LEGACY.sha256, CYGNUS.sha256, CORONA.sha256}) == 3
     assert native_builds.build_for_hash(LEGACY.sha256) is LEGACY
     assert native_builds.build_for_hash(CYGNUS.sha256) is CYGNUS
+    assert native_builds.build_for_hash(CORONA.sha256) is CORONA
 
 
 @pytest.mark.parametrize("digest", ["0" * 64, "", LEGACY.sha256.upper(), CYGNUS.sha256[:-1] + "0",
@@ -875,6 +882,7 @@ def test_window_binding_with_verified_pause_allows_the_first_dump(tmp_path):
 @pytest.mark.parametrize("sha256,version,scope", [
     (native_builds.CYGNUS_453_SHA256, "Cygnus v4.5.3", "observation_pause_checkpoint_only"),
     (native_builds.LEGACY_SHA256, "Cygnus v4.5.2", "locally_authorized_actions"),
+    (native_builds.CORONA_BOREALIS_462_SHA256, "Corona Borealis v4.6.2", "locally_authorized_actions"),
 ])
 def test_diagnostics_report_the_reviewed_control_scope(tmp_path, monkeypatch, sha256, version, scope):
     executable = tmp_path / "stellaris.exe"

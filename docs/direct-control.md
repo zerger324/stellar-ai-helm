@@ -112,13 +112,18 @@ flowchart TD
 
 代码没有调用授予科技或完成科研的效果。成功的独立探针中，已完成科技数前后均为 31。
 
-原生代码地址仅用于已经验证的 EXE SHA-256：
+原生代码地址按精确 EXE SHA-256 锁定：
+
+- **`Cygnus v4.5.2 (9776)`**（本文所有实机表与试跑报告对应的构建）：
 
 ```text
 400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83
 ```
 
-不匹配就禁止原生调用。Frida 固定为实测可用的 **17.9.4**，装在可选 `native` 依赖中。本机 17.25.0 的注入器曾因 ntdll TLS 定位失败终止，因此正式服务将注入器放在子进程中，游戏所有者负责清理。这个版本选择有实测原因。
+- **`Cygnus v4.5.3`**：`2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb`（`observation_only=True`，仅观察/暂停/检查点）。
+- **`Corona Borealis v4.6.2 (9281)`**：`acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`（`47,419,512` 字节；完整原生命令配置，经 `src/stellaris_autopilot/native_profile_462.py` 重定位并附带 78 条实时代码前缀守卫；`scan_native_profile.py --require-462` `78/78` 命中、Node VM 模拟测试、4.6.2 存档解析与离线单元测试已通过，**实机运行验收待本机运行 4.6.2 游戏时执行**；未来 `4.6.*` 补丁可用 `scripts/scan_native_profile.py <path-to-stellaris.exe>` 校验）。
+
+不匹配任何受审查构建就禁止原生调用。Frida 固定为实测可用的 **17.9.4**，装在可选 `native` 依赖中。本机 17.25.0 的注入器曾因 ntdll TLS 定位失败终止，因此正式服务将注入器放在子进程中，游戏所有者负责清理。这个版本选择有实测原因。
 
 ## 接入与授权
 
@@ -149,9 +154,9 @@ python -m stellaris_autopilot direct-mcp --config C:\path\config.direct.local.js
 
 ## 状态与操作记录
 
-- `research_status` 返回可见候选、当前课题、队列、自动科研开关和已完成科技。存档省略进度时返回 `progress: null` 和 `progress_known: false`。
+- `research_status` 返回可见候选、当前课题、队列、自动科研开关和已完成科技。`< 4.6` 存档省略进度时返回 `progress: null` 和 `progress_known: false`；`4.6.2`（`>= 4.6`）激活队列中 0 进度条目省略 `progress` 时按 `0.0`（`progress_known: true`）处理。
 - `construction` 将原生 queue manager 与 item manager 连接，只返回选中国家的队列和付款国一致的项目。序列化资源数值是观察值，不单独构成已扣费的因果证明。
-- `planets_by_id` 新增实际 colony → district → zone → building 引用。缺失建筑列表保持未知，农村分区的 4294967295 空槽不会被当作可建设对象。
+- `planets_by_id` 新增实际 colony → district → zone → building 引用。4.6.2 中增加 `districts.<id>.zone_slots` → 顶层 `zone_slots` → `zones` 映射，观察结果保留 `zone_slot_id` 与 `slot_key`；`convert_zone` 透传 `zone_slot_id`，核验要求 `buildable_zone.zone_slot == int(zone_slot_id)`（不再混用位置下标）。缺失建筑列表保持未知，4294967295 空槽不会被当作可建设对象。
 - `space` 连接已访问系统、物理天体和当前国家的勘察标记。未知系统或未知勘察状态不被当成可用目标；没有读全星图来替代玩家探索。
 - `shipbuilding` 分别报告 `designs_known`、`shipyards_known`，并提供 `designs_by_id`、`shipyards_by_id`。船坞条目记录相互不同的星际基地、空间站、舰队和队列 handle；模型只能选择当前本国设计与船坞。轨道采矿/科研站设计不能通过船坞工具造出。殖民船还要独立核对本国完整种族引用，未知或缺失引用不解释为任意种族可用。
 - `empire_build` 只读政体、思潮、传统、飞升等当前选择，为资料检索提供上下文；缺失列表保持未知，不解释为已知空集。

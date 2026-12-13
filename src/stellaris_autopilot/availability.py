@@ -152,9 +152,32 @@ def _planet_zone_slots(state: dict, planet_id: str) -> list[dict]:
     return observed_zone_slots(_planet_raw(state, planet_id))
 
 
-def _slot_definition(bundle: dict, district_type, slot_index: int) -> tuple[str | None, dict | None]:
-    if not isinstance(district_type, str) or type(slot_index) is not int:
+def _slot_definition(
+    bundle: dict, district_type, slot_index: int, slot_key: str | None = None
+) -> tuple[str | None, dict | None]:
+    if not isinstance(district_type, str) or type(slot_index) is not int or slot_index < 0:
         return None, None
+    zone_slot_records = _records(bundle, "zone_slots")
+
+    def _lookup_zone_slot(key: str) -> tuple[str, dict | None]:
+        for slot in zone_slot_records:
+            if _id_of(slot) == key:
+                return key, _definition(slot)
+        return key, None
+
+    if isinstance(slot_key, str) and slot_key:
+        for record in _records(bundle, "districts"):
+            if _id_of(record) != district_type:
+                continue
+            keys = _definition(record).get("zone_slots")
+            keys = [keys] if isinstance(keys, str) else keys
+            if isinstance(keys, list) and slot_key in keys:
+                return _lookup_zone_slot(slot_key)
+        for slot in zone_slot_records:
+            if _id_of(slot) == slot_key:
+                return slot_key, _definition(slot)
+        return None, None
+
     for record in _records(bundle, "districts"):
         if _id_of(record) != district_type:
             continue
@@ -164,10 +187,7 @@ def _slot_definition(bundle: dict, district_type, slot_index: int) -> tuple[str 
         key = keys[slot_index]
         if not isinstance(key, str):
             return None, None
-        for slot in _records(bundle, "zone_slots"):
-            if _id_of(slot) == key:
-                return key, _definition(slot)
-        return key, None
+        return _lookup_zone_slot(key)
     return None, None
 
 
@@ -343,7 +363,9 @@ def build_candidates(state: dict, bundle: dict, *, limit: int = AVAILABILITY_LIM
             skipped.setdefault("zones", "District zone slots are not exactly observable on a planet")
         else:
             for slot in slots:
-                slot_key, slot_def = _slot_definition(bundle, slot.get("district_type"), slot.get("slot_index"))
+                slot_key, slot_def = _slot_definition(
+                    bundle, slot.get("district_type"), slot.get("slot_index"), slot.get("slot_key")
+                )
                 if slot.get("district_id") is None or type(slot.get("slot_index")) is not int:
                     skipped.setdefault("zones", "A district zone slot is missing its identity")
                     continue
@@ -844,7 +866,9 @@ def _shape_zones(state, bundle, index, queried, skipped):
             slots_out = []
             for slot in district["slots"]:
                 slot_index = slot.get("slot_index")
-                slot_key, slot_def = _slot_definition(bundle, slot.get("district_type"), slot_index)
+                slot_key, slot_def = _slot_definition(
+                    bundle, slot.get("district_type"), slot_index, slot.get("slot_key")
+                )
                 available = []
                 current_type = slot.get("type") if slot.get("occupied") is not False else None
                 for record in _zones_for_slot(bundle, slot_key, slot_def):
@@ -894,6 +918,8 @@ def _shape_zones(state, bundle, index, queried, skipped):
                          "current": current, "available_zones": available}
                 if slot_key:
                     entry["slot_key"] = slot_key
+                if slot.get("zone_slot_id") is not None:
+                    entry["zone_slot_id"] = slot["zone_slot_id"]
                 slots_out.append(entry)
             districts.append({"district_id": district_id, "district_type": district.get("district_type"),
                               "slots": slots_out})

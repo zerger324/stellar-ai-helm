@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import re
 from typing import Any, Iterator
 import zipfile
 
@@ -165,7 +166,14 @@ def _date_text(value: Any) -> bool:
             and 1 <= int(parts[1]) <= 12 and 1 <= int(parts[2]) <= 31)
 
 
-def _research_status(country: PDXNode | None) -> dict[str, Any]:
+def _supports_omitted_zero_research_progress(game_version: Any) -> bool:
+    if not isinstance(game_version, str):
+        return False
+    match = re.search(r'\bv?(\d+)\.(\d+)(?:\.(\d+))?', game_version)
+    return match is not None and (int(match.group(1)), int(match.group(2))) >= (4, 6)
+
+
+def _research_status(country: PDXNode | None, *, allow_zero_omitted_progress: bool = False) -> dict[str, Any]:
     """Observe current-format research without interpreting missing queues as idle."""
     tech_status = _single_node(country, 'tech_status')
     alternatives = _single_node(tech_status, 'alternatives')
@@ -207,6 +215,8 @@ def _research_status(country: PDXNode | None) -> dict[str, Any]:
                         or len(progress_fields) > 1 or progress_fields and progress is None):
                     queue_known = False
                     continue
+                if not progress_fields and allow_zero_omitted_progress:
+                    progress = 0.0
                 technologies.add(technology)
                 queue_entries.append({'technology': technology, 'progress': progress,
                                       'progress_known': progress is not None, 'date': date})
@@ -522,6 +532,40 @@ def _planet_district_levels(root: PDXNode, planet: dict) -> dict:
     return {'districts_known': True, 'district_levels': levels}
 
 
+def _zone_buildings(zone: PDXNode, buildings: PDXNode | None) -> dict[str, Any]:
+    building_refs = _single_node(zone, 'buildings')
+    if building_refs is None or buildings is None:
+        return {'buildings_known': False, 'buildings_by_id': None}
+    found, positions = {}, set()
+    for building_key, building_value in building_refs.entries:
+        building_id = _identifier(building_value)
+        building = _single_node(buildings, building_id) if building_id is not None else None
+        building_type, position = _single(building, 'type'), _single(building, 'position')
+        if (building_key is not None or building_id is None or building_id in found
+                or not _data_key(building_type) or type(position) is not int
+                or position < 0 or position in positions):
+            return {'buildings_known': False, 'buildings_by_id': None}
+        positions.add(position)
+        found[building_id] = {'id': building_id, 'type': building_type, 'position': position}
+    return {'buildings_known': True, 'buildings_by_id': found}
+
+
+def _zone_entry(
+    zone_id: str, district_id: str, district_type: str, slot_index: int,
+    zones: PDXNode, buildings: PDXNode | None,
+    *, zone_slot_id: str | None = None, slot_key: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    zone = _single_node(zones, zone_id)
+    zone_type = _single(zone, 'type')
+    if not _data_key(zone_type):
+        return None
+    extra = {'zone_slot_id': zone_slot_id, 'slot_key': slot_key} if zone_slot_id is not None else {}
+    summary = {'id': zone_id, 'district_id': district_id, 'district_type': district_type,
+               'slot_index': slot_index, **extra, 'type': zone_type, **_zone_buildings(zone, buildings)}
+    slot = {'slot_index': slot_index, 'occupied': True, 'zone_id': zone_id, 'type': zone_type, **extra}
+    return summary, slot
+
+
 def _planet_zones(root: PDXNode, planet: dict) -> dict:
     """Join the planet's colony/district/zone/building handles without guessing empty lists."""
     unknown = {'zones_known': False, 'zones_by_id': {}}
@@ -532,10 +576,14 @@ def _planet_zones(root: PDXNode, planet: dict) -> dict:
             or _identifier(_single(carrier, 'reference')) != planet['id']):
         return unknown
     references = _single_node(colony, 'districts')
-    districts, zones, buildings = (_single_node(root, key) for key in ('districts', 'zones', 'buildings'))
+    districts, zones, buildings, root_zone_slots = (
+        _single_node(root, key) for key in ('districts', 'zones', 'buildings', 'zone_slots')
+    )
     if references is None or districts is None or zones is None:
         return unknown
-    result, seen_districts, zone_slots = {}, set(), []
+    result, seen_districts, seen_zone_slots, zone_slots = {}, set(), set(), []
+    planet_slot_districts: list[tuple[str, str]] = []
+    mode: str | None = None
     for key, value in references.entries:
         district_id = _identifier(value)
         if key is not None or district_id is None or district_id in seen_districts:
@@ -543,53 +591,96 @@ def _planet_zones(root: PDXNode, planet: dict) -> dict:
         seen_districts.add(district_id)
         district = _single_node(districts, district_id)
         district_type = _single(district, 'type')
-        zone_refs = _single_node(district, 'zones')
-        if not _data_key(district_type) or zone_refs is None:
+        if district is None or not _data_key(district_type):
+            return unknown
+        zone_refs_list = district.get_all('zones')
+        slot_refs_list = district.get_all('zone_slots')
+        if zone_refs_list and slot_refs_list:
             return unknown
         slots = []
-        for slot_index, (zone_key, zone_value) in enumerate(zone_refs.entries):
-            zone_id = _identifier(zone_value)
-            if zone_key is not None or zone_id is None:
+        if slot_refs_list:
+            if (mode not in (None, 'zone_slots') or len(slot_refs_list) != 1
+                    or not isinstance(slot_refs_list[0], PDXNode) or root_zone_slots is None):
                 return unknown
-            if zone_id == '4294967295':  # Observed empty district specialization slot.
-                slots.append({'slot_index': slot_index, 'occupied': False})
-                continue
-            if zone_id in result:
+            mode = 'zone_slots'
+            for slot_index, (slot_entry_key, slot_entry_val) in enumerate(slot_refs_list[0].entries):
+                zone_slot_id = _identifier(slot_entry_val)
+                if (slot_entry_key is not None or zone_slot_id is None
+                        or zone_slot_id == '4294967295' or zone_slot_id in seen_zone_slots):
+                    return unknown
+                seen_zone_slots.add(zone_slot_id)
+                planet_slot_districts.append((zone_slot_id, district_id))
+                slot_node = _single_node(root_zone_slots, zone_slot_id)
+                slot_key = _single(slot_node, 'zone_slot')
+                zone_fields = slot_node.get_all('zone') if slot_node is not None else []
+                if slot_node is None or not _data_key(slot_key) or len(zone_fields) > 1:
+                    return unknown
+                zone_id = _identifier(zone_fields[0]) if zone_fields else '4294967295'
+                if zone_id is None:
+                    return unknown
+                if zone_id == '4294967295':
+                    slots.append({'slot_index': slot_index, 'occupied': False,
+                                  'zone_slot_id': zone_slot_id, 'slot_key': slot_key})
+                    continue
+                if zone_id in result:
+                    return unknown
+                entry = _zone_entry(zone_id, district_id, district_type, slot_index, zones, buildings,
+                                    zone_slot_id=zone_slot_id, slot_key=slot_key)
+                if entry is None:
+                    return unknown
+                result[zone_id], slot = entry
+                slots.append(slot)
+        else:
+            if mode not in (None, 'zones') or len(zone_refs_list) != 1 or not isinstance(zone_refs_list[0], PDXNode):
                 return unknown
-            zone = _single_node(zones, zone_id)
-            zone_type = _single(zone, 'type')
-            if not _data_key(zone_type):
-                return unknown
-            summary = {'id': zone_id, 'district_id': district_id, 'district_type': district_type,
-                       'slot_index': slot_index,
-                       'type': zone_type, 'buildings_known': False, 'buildings_by_id': None}
-            building_refs = _single_node(zone, 'buildings')
-            if building_refs is not None and buildings is not None:
-                found, positions, valid = {}, set(), True
-                for building_key, building_value in building_refs.entries:
-                    building_id = _identifier(building_value)
-                    building = _single_node(buildings, building_id) if building_id is not None else None
-                    building_type, position = _single(building, 'type'), _single(building, 'position')
-                    if (building_key is not None or building_id is None or building_id in found
-                            or not _data_key(building_type) or type(position) is not int
-                            or position < 0 or position in positions):
-                        valid = False
-                        break
-                    positions.add(position)
-                    found[building_id] = {'id': building_id, 'type': building_type, 'position': position}
-                if valid:
-                    summary.update({'buildings_known': True, 'buildings_by_id': found})
-            result[zone_id] = summary
-            slots.append({'slot_index': slot_index, 'occupied': True, 'zone_id': zone_id, 'type': zone_type})
+            mode = 'zones'
+            for slot_index, (zone_key, zone_value) in enumerate(zone_refs_list[0].entries):
+                zone_id = _identifier(zone_value)
+                if zone_key is not None or zone_id is None:
+                    return unknown
+                if zone_id == '4294967295':  # Observed empty district specialization slot.
+                    slots.append({'slot_index': slot_index, 'occupied': False})
+                    continue
+                if zone_id in result:
+                    return unknown
+                entry = _zone_entry(zone_id, district_id, district_type, slot_index, zones, buildings)
+                if entry is None:
+                    return unknown
+                result[zone_id], slot = entry
+                slots.append(slot)
         zone_slots.append({'district_id': district_id, 'district_type': district_type, 'slots': slots})
-    # A zone positively referenced by two district objects cannot establish a
-    # unique parent. Reject that identity instead of picking a convenient one.
-    for zone_id, zone in result.items():
-        parents = [district_id for district_id, district in _objects(districts)
-                   if isinstance((refs := _single_node(district, 'zones')), PDXNode)
-                   and any(_identifier(value) == zone_id for key, value in refs.entries)]
-        if parents != [zone['district_id']]:
-            return unknown
+
+    # A zone or slot positively referenced by two district/slot objects cannot
+    # establish a unique parent. Reject that identity instead of picking one.
+    zone_parents: dict[str, list[str]] = {}
+    slot_parents: dict[str, list[str]] = {}
+    for parent_id, district in _objects(districts):
+        if isinstance((refs := _single_node(district, 'zones')), PDXNode):
+            for zid in {_identifier(value) for _, value in refs.entries}:
+                if zid is not None:
+                    zone_parents.setdefault(zid, []).append(parent_id)
+        if isinstance((srefs := _single_node(district, 'zone_slots')), PDXNode):
+            for zsid in {_identifier(value) for _, value in srefs.entries}:
+                if zsid is not None:
+                    slot_parents.setdefault(zsid, []).append(parent_id)
+
+    if mode == 'zone_slots':
+        zone_slot_owners: dict[str, list[str]] = {}
+        for zs_id, slot_node in _objects(root_zone_slots):
+            for zval in slot_node.get_all('zone'):
+                zid = _identifier(zval)
+                if zid is not None and zid != '4294967295':
+                    zone_slot_owners.setdefault(zid, []).append(zs_id)
+        for zone_slot_id, expected_district_id in planet_slot_districts:
+            if slot_parents.get(zone_slot_id) != [expected_district_id]:
+                return unknown
+        for zone_id, zone in result.items():
+            if zone_slot_owners.get(zone_id) != [zone['zone_slot_id']] or zone_parents.get(zone_id):
+                return unknown
+    else:
+        for zone_id, zone in result.items():
+            if zone_parents.get(zone_id) != [zone['district_id']]:
+                return unknown
     return {'zones_known': True, 'zones_by_id': result, 'zone_slots': zone_slots}
 
 
@@ -598,6 +689,8 @@ def _empire_build(country: PDXNode | None) -> dict:
     result = {}
     for field in ('government', 'ethos', 'traditions', 'ascension_perks', 'policies', 'edicts'):
         value = _single_node(country, field)
+        if field == 'policies' and (country is None or not country.get_all('policies')):
+            value = _single_node(country, 'active_policies')
         known = value is not None and _unambiguous_data(value)
         result[field] = {'known': known, 'value': _structure(value) if known else None}
     return result
@@ -962,7 +1055,10 @@ def normalize_gamestate(root: PDXNode, path: Path, *, country_id: str | None = N
         'name': str(_plain(country.get('name', ''))),
         'resources': resources,
         'research': research,
-        'research_status': _research_status(unique_country),
+        'research_status': _research_status(
+            unique_country,
+            allow_zero_omitted_progress=_supports_omitted_zero_research_progress(identity['game_version']),
+        ),
         'empire_build': _empire_build(unique_country),
         'country_controls': observe_country_controls(unique_country),
         'construction': _construction(root, country_id, country_known=unique_country is not None),

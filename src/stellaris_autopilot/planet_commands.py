@@ -109,6 +109,7 @@ class ResolvedPlanetCommand:
     slot_index: int | None = None
     source_zone: str | None = None
     source_building: str | None = None
+    zone_slot_id: str | None = None
 
     @property
     def kind(self) -> str:
@@ -211,7 +212,11 @@ def resolve_planet_command(state: dict, request: PlanetRequest) -> ResolvedPlane
         source_building = _key(building.get("type"), "building")
         if request.kind == "upgrade_building" and source_building == request.target_building:
             raise ValueError("An upgrade must select a different target type")
-    return ResolvedPlanetCommand(request, colony_id, queue_id, district_id, slot, source_zone, source_building)
+    raw_zone_slot_id = zone.get("zone_slot_id")
+    zone_slot_id = _id(raw_zone_slot_id) if raw_zone_slot_id is not None else None
+    return ResolvedPlanetCommand(
+        request, colony_id, queue_id, district_id, slot, source_zone, source_building, zone_slot_id=zone_slot_id
+    )
 
 
 def observed_zone_slots(planet: dict) -> list[dict]:
@@ -235,11 +240,16 @@ def observed_zone_slots(planet: dict) -> list[dict]:
     for zone in (planet.get("zones_by_id") or {}).values() if isinstance(planet.get("zones_by_id"), dict) else []:
         if not isinstance(zone, dict) or type(zone.get("slot_index")) is not int:
             continue
-        slots.append({
+        item = {
             "slot_index": zone["slot_index"], "occupied": True,
             "zone_id": zone.get("id") or zone.get("zone_id"), "type": zone.get("type"),
             "district_id": zone.get("district_id"), "district_type": zone.get("district_type"),
-        })
+        }
+        if zone.get("zone_slot_id") is not None:
+            item["zone_slot_id"] = zone["zone_slot_id"]
+        if zone.get("slot_key") is not None:
+            item["slot_key"] = zone["slot_key"]
+        slots.append(item)
     return slots
 
 
@@ -272,8 +282,11 @@ def _resolve_convert_zone(state, request, planet, colony_id, queue_id) -> Resolv
     slot = chosen.get("slot_index")
     if type(slot) is not int or not 0 <= slot < 32:
         raise ValueError("The zone's observed district slot index is required")
+    raw_zone_slot_id = chosen.get("zone_slot_id")
+    zone_slot_id = _id(raw_zone_slot_id) if raw_zone_slot_id is not None else None
     filled = replace(request, zone_id=zone_id, district_id=district_id, slot_index=slot)
-    return ResolvedPlanetCommand(filled, colony_id, queue_id, district_id, slot, source_zone, None)
+    return ResolvedPlanetCommand(filled, colony_id, queue_id, district_id, slot, source_zone, None,
+                                 zone_slot_id=zone_slot_id)
 
 
 def native_planet_payload(command: ResolvedPlanetCommand, token: str) -> dict:
@@ -284,12 +297,14 @@ def native_planet_payload(command: ResolvedPlanetCommand, token: str) -> dict:
     _id(command.queue_id)
     if command.kind == "cancel_construction":
         if any(value is not None for value in (command.district_id, command.slot_index,
-                                               command.source_zone, command.source_building)):
+                                               command.zone_slot_id, command.source_zone, command.source_building)):
             raise ValueError("A cancellation cannot carry zone or building fields")
     else:
         _id(command.district_id)
         if type(command.slot_index) is not int or not 0 <= command.slot_index < 32:
             raise ValueError("Invalid resolved district slot")
+        if command.zone_slot_id is not None:
+            _id(command.zone_slot_id)
         if command.kind == "convert_zone":
             if command.source_building is not None:
                 raise ValueError("Zone conversion cannot carry a source building")
@@ -375,8 +390,9 @@ def verify_planet_command(before: dict, after: dict, command: ResolvedPlanetComm
             return item.get("buildable_type") == "buildable_planet_upgrade_building" and item.get("buildable") == {
                 "building": command.request.target_building, "planet": int(colony),
                 "zone": int(command.request.zone_id), "upgrade_building": int(command.request.building_id)}
+        expected_zone_slot = int(command.zone_slot_id) if command.zone_slot_id is not None else command.slot_index
         return item.get("buildable_type") == "buildable_zone" and item.get("buildable") == {
             "zone": command.request.target_zone, "planet": int(colony),
-            "district": int(command.district_id), "zone_slot": command.slot_index}
+            "district": int(command.district_id), "zone_slot": expected_zone_slot}
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
         return False

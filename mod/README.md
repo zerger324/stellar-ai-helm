@@ -1,6 +1,6 @@
 # Stellaris AI Autopilot Bridge
 
-可选的游戏内桥接。当前云环境没有 Stellaris，所有 PDXScript 均未实机验证；不声明特定游戏版本兼容。脚本接口依据研究记录中的 CWTools 和参考项目交叉核查，安装后应先检查游戏 `logs/error.log`。
+可选的游戏内桥接。`mod/stellaris_ai_autopilot/descriptor.mod`、`mod/stellaris_ai_autopilot.mod.template` 与 `install-mod` 当前声明 `supported_version="v4.6.*"`（面向 `Corona Borealis v4.6.2`），与此前 4.5.2 相同的 PDXScript 事件（`saa.1` / `saa.2` / `saa.10` / `saa.20`）仍需在实际安装的目标构建上完成实机验证，安装后应先检查游戏 `logs/error.log`。脚本接口依据研究记录中的 CWTools 和参考项目交叉核查。
 
 将 `stellaris_ai_autopilot/` 复制到自己的 `Documents/Paradox Interactive/Stellaris/mod/`，再根据同目录下 `stellaris_ai_autopilot.mod.template` 创建外部 `stellaris_ai_autopilot.mod`：将 `@MOD_PATH@` 替换为所复制目录的绝对路径（Windows 用正斜线）。在 Paradox 启动器中将 Mod 加入当前播放集。目录也可能在 OneDrive 或重定向的“文档”下，使用实际位置。
 

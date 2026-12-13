@@ -4,7 +4,7 @@
 
 ## 数据来源与覆盖
 
-资料从本机 **Cygnus v4.5.2 (9776)** 的安装数据编译，保留中文/英文名称、描述、定义文件及 SHA-256。当前导出 22,539 条定义，覆盖 92 类目录，包括：
+资料已在本机分别从 **Cygnus v4.5.2 (9776)** 与 **Corona Borealis v4.6.2 (9281)** 的安装数据编译验证，保留中文/英文名称、描述、定义文件及 SHA-256。4.5.2 导出 22,539 条定义（44 条歧义）；4.6.2（`artifacts/qs-game-knowledge-462.json`，`executable_sha256`: `acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`）导出 23,692 条定义（48 条歧义），均覆盖 92 类目录，包括：
 
 | 范围 | 已编译内容 |
 | --- | --- |
@@ -37,16 +37,26 @@
 
 1. **基础成本与实际成本分别记录。** 例如研究实验室定义的普通帝国分支为 400 矿物、基础工期 360、建筑维护费 2 能量；游牧分支、减耗/建造速度等修正另行适用。
 2. **条件分支保留。** 重复 `cost` 或 `modifier` 不能无条件相加。符号变量与 inline_script 会展开；未解析值显式保留，脚本条件不会被臆测为真。
-3. **岗位数量与就业产出分别观察。** 建筑提供岗位不等于已有相应人口就业，也不等于输入资源能够维持生产。4.5.2 的原始人口/岗位数值需要结合版本常量理解，不能套旧版单位。
+3. **岗位数量与就业产出分别观察。** 建筑提供岗位不等于已有相应人口就业，也不等于输入资源能够维持生产。4.5.2 / 4.6.2 的原始人口/岗位数值需要结合版本常量理解，不能套旧版单位。
 4. **舰体数据与完整设计成本分别查询。** 组件、区段、可用科技和当前设计会影响成本与战斗表现。只读取舰体不能得出整舰价格或战斗保证。
 5. **实际订单需要新状态验收。** 精确目标、正常付款、未完成项目和真实队列是执行证据；资料条目不构成操作成功。
 
 ## 在本机更新
 
+针对 `Corona Borealis v4.6.2`（`--out` 也可作为 `--output` 的前缀简写）：
+
 ```powershell
-python -m stellaris_autopilot.knowledge --game-dir 'D:\steam\steamapps\common\Stellaris' --game-version 'Cygnus v4.5.2' --output qs-game-knowledge.json
+python -m stellaris_autopilot.knowledge --game-dir "<Steam>\steamapps\common\Stellaris" --output artifacts/qs-game-knowledge-462.json --game-version "Corona Borealis v4.6.2"
 ```
+
+针对 `Cygnus v4.5.2`：
+
+```powershell
+python -m stellaris_autopilot.knowledge --game-dir "<Steam>\steamapps\common\Stellaris" --game-version "Cygnus v4.5.2" --output artifacts/qs-game-knowledge.json
+```
+
+`scripts/serve_existing_game.py` 与 `scripts/serve_campaign.py` 在未显式指定 `--knowledge-bundle` 时，默认会依次查找 `artifacts/qs-game-knowledge.json` 与 `artifacts/qs-game-knowledge-462.json`。
 
 可加 `--wiki-pages pages.json` 导入页面导出数组。每条包含 `title`、`url`、`revision`、`license`、`version`、`text`；目前接受官方 Wiki 和灰机 Wiki 的原始页面链接。
 
-资料包用于本机查询。游戏升级、安装修改数值的 Mod 后应重新编译并核对版本；来源文件哈希供追溯，当前服务不会自动宣称旧资料适用于新的 Mod 配置。MCP 配置版本不匹配时拒绝查询。
+资料包用于本机查询。游戏升级、安装修改数值的 Mod 后应重新编译并核对版本；来源文件哈希供追溯，当前服务不会自动宣称旧资料适用于新的 Mod 配置。MCP 配置版本不匹配时拒绝查询。重建知识包本身不会让原生控制适配新版本——新构建仍需经 `native_builds.py` / `native_profile_462.py` 审查或用 `scripts/scan_native_profile.py` 核对二进制签名。

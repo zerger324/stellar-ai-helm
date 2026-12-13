@@ -182,3 +182,14 @@ def test_unknown_lock_ownership_still_blocks_without_leaking_record(tmp_path, mo
     result = captured.value.diagnostics["controller_lock"]
     assert result["owner_liveness"] == "unknown" and result["modified"] is False
     assert "secret" not in json.dumps(result)
+
+
+def test_diagnostics_derive_supported_versions_and_builds_and_keep_pinned_constant(tmp_path):
+    assert module.PINNED_GAME_VERSION == "Cygnus v4.5.2"
+    evidence = executable_evidence(tmp_path / "missing.exe")
+    assert evidence["supported_game_versions"] == ["Cygnus v4.5.2", "Cygnus v4.5.3", "Corona Borealis v4.6.2"]
+    assert [b["game_version"] for b in evidence["supported_builds"]] == [
+        "Cygnus v4.5.2",
+        "Cygnus v4.5.3",
+        "Corona Borealis v4.6.2",
+    ]

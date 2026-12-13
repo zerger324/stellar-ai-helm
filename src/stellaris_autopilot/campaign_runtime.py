@@ -15,7 +15,7 @@ from .campaign import CampaignError, CampaignStore
 from .direct import disarm_inbox, load_direct_config
 from .direct_mcp import DirectConnection, _controller_lock, validate_connection
 from .direct_observe import DirectObserver
-from .native import PINNED_EXE_SHA256
+from .native_builds import build_for_hash
 
 
 def validate_format_proof(path: Path | None, manifest: dict) -> bool:
@@ -31,7 +31,10 @@ def validate_format_proof(path: Path | None, manifest: dict) -> bool:
     if not isinstance(proof, dict):
         return False
     packaged, cycles, cleanup = proof.get("packaged"), proof.get("cycles"), proof.get("cleanup")
-    if (proof.get("verified") is not True or proof.get("exe_sha256") != PINNED_EXE_SHA256
+    exe_sha256 = proof.get("exe_sha256")
+    build = build_for_hash(exe_sha256) if isinstance(exe_sha256, str) else None
+    if (proof.get("verified") is not True or build is None or build.observation_only
+            or proof.get("game_version") != build.game_version
             or proof.get("keyboard_mouse_input") is not False
             or proof.get("game_version") != manifest["game_version"]
             or proof.get("checkpoint_format") != "zip-meta-gamestate-from-debug-dump"

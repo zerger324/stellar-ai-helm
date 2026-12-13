@@ -2,7 +2,7 @@ English | [简体中文](README.md)
 
 # stellar-ai-helm
 
-An MCP server that drives Stellaris 4.5.2 through the game's own native command paths while the game is running. The native adapters check an exact SHA-256 of `stellaris.exe` and refuse native control if the build or hash does not match.
+An MCP server that drives Stellaris 4.5.2 / 4.6.2 through the game's own native command paths while the game is running. The native adapters check an exact SHA-256 of `stellaris.exe` and refuse native control if the build or hash does not match.
 
 The recommended entry point is `scripts/serve_existing_game.py`: you start Stellaris yourself, load a save, and leave the game paused. The MCP server only attaches to that session; it does not launch or close the game. Repository: <https://github.com/qewewDA/stellar-ai-helm>.
 
@@ -10,11 +10,17 @@ The recommended entry point is `scripts/serve_existing_game.py`: you start Stell
 
 stellar-ai-helm connects a paused single-player, non-ironman campaign to an MCP client such as DeepSeek Harness. The model observes the empire through standard MCP tools, picks actions from what the game currently allows, and issues orders along the same native command paths the game AI uses. The Python import package remains `stellaris_autopilot`. The existing `stellaris-autopilot` console script is unchanged, and a `stellar-ai-helm` alias is also provided.
 
-The native backend currently supports only player country `0`. The verified build is `Cygnus v4.5.2 (9776)`. The SHA-256 of `stellaris.exe` is `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`, and Frida is pinned to `17.9.4`. These are live results on a fixed build and a fixed sample; they do not generalize to every DLC, origin, or future version.
+The native backend currently supports only player country `0`, with Frida pinned to `17.9.4`. Reviewed executable profiles:
+
+- **`Cygnus v4.5.2 (9776)`** (`stellaris.exe` SHA-256 `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`): full native command profile (`observation_only=False`), live-verified on fixed test campaigns.
+- **`Cygnus v4.5.3`** (`stellaris.exe` SHA-256 `2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb`): restricted observation profile (`observation_only=True`; observation, pause verification, and checkpoints only).
+- **`Corona Borealis v4.6.2 (9281)`** (`stellaris.exe` SHA-256 `acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`, `47,419,512` bytes): full native command profile (`observation_only=False`) translated via `src/stellaris_autopilot/native_profile_462.py` with 78 live-code signature guards. `scripts/scan_native_profile.py --require-462` (78/78 on-disk matches), Node VM fake-memory tests, 4.6.2 save schema parsing, and knowledge compilation are verified; **live validation is pending testing against a running 4.6.2 game**.
+
+These results apply only to pinned builds and samples; they do not generalize to every DLC, origin, or future version. After future `4.6.*` patches, run `scripts/scan_native_profile.py <path-to-stellaris.exe>` to validate the binary SHA-256 and all 78 code-prefix signatures.
 
 ## Features
 
-With a running 4.5.2 session attached and `--extended` enabled, the current interface covers:
+With a running 4.5.2 or 4.6.2 session attached and `--extended` enabled, the current interface covers:
 
 - **Research**: select a technology in a given field
 - **Construction**: queue districts and buildings, upgrade, demolish, cancel, and reorder the queue
@@ -33,7 +39,7 @@ With a running 4.5.2 session attached and `--extended` enabled, the current inte
 - **Time and checkpoints**: pause or resume, write a checkpoint to `save games/qs_mcp` without overwriting the original save, and disconnect
 - **Batched execution**: `execute_plan` runs 1 to 20 steps serially in one call
 
-The presence of a tool does not mean every path has been live-tested end to end in the same campaign. Per-tool notes and live status are in [docs/usage-4.5.2.md](docs/usage-4.5.2.md).
+The presence of a tool does not mean every path has been live-tested end to end in the same campaign. Per-tool notes and status are in [docs/usage-4.5.2.md](docs/usage-4.5.2.md) and [docs/usage-4.6.2.md](docs/usage-4.6.2.md) (4.6.2 live testing pending), and the compatibility matrix is in [docs/compatibility.md](docs/compatibility.md).
 
 Without `--extended`, only the basic operations with existing live evidence are exposed: `select_research`, `queue_district`, `queue_building`, `set_paused`, and the `fleet_wait` and `fleet_orbit` orders on `issue_order`.
 
@@ -54,12 +60,13 @@ For the older per-step path, call `execute_plan(..., verify=true)` or set the en
 ## Requirements
 
 - Windows 10/11 (live native commands are available only on Windows)
-- Stellaris 4.5.2, with a `stellaris.exe` hash that matches the exact SHA-256 above
+- A reviewed build whose `stellaris.exe` matches a pinned SHA-256 above: `Cygnus v4.5.2 (9776)`, `Corona Borealis v4.6.2 (9281)` (full native profile, live testing pending), or `Cygnus v4.5.3` (`observation_only`)
 - Python 3.11+, installed with [uv](https://docs.astral.sh/uv/)
 - Frida 17.9.4 (the `native` extra; Windows-only)
 - A single-player, non-ironman save; start the game yourself (do not use the campaign launcher's `-qsowned=` flag), load the save, and leave it paused
+- Locale and display setups: `scripts/serve_existing_game.py` auto-detects `l_simp_chinese` (`localisation/simp_chinese`) from `settings.txt` in the resolved user directory for pending event localization, and supports `2560×1600` / `2560×1440` setups
 
-The knowledge-bundle JSON (`--knowledge-bundle`) is not shipped with the repository. Tools for policies, species rights, starbase modules and buildings, army types, and ship knowledge use it to check definitions. If you omit the flag, the server tries the repo-relative path `artifacts/qs-game-knowledge.json` and disables knowledge tools when that file is absent.
+The knowledge-bundle JSON (`--knowledge-bundle`) is not shipped with the repository. Tools for policies, species rights, starbase modules and buildings, army types, and ship knowledge use it to check definitions. If you omit the flag, the server checks `artifacts/qs-game-knowledge.json` and then `artifacts/qs-game-knowledge-462.json`, and disables knowledge tools when neither is present. Build the 4.6.2 bundle with `python -m stellaris_autopilot.knowledge --game-dir "<Steam>\steamapps\common\Stellaris" --output artifacts/qs-game-knowledge-462.json --game-version "Corona Borealis v4.6.2"`.
 
 ## Install
 
@@ -122,12 +129,12 @@ This repository includes a DeepSeek Harness agent preset at `presets/deepseek-ha
 
 - Leader recruitment and assignment, federations, vassals, and sector management are not implemented.
 - Rights options for non-primary species are currently marked unknown: the native command path only handles the primary species.
-- Native commands support only Stellaris 4.5.2 with a matching executable hash.
+- Native commands support only reviewed executables with matching SHA-256 hashes (`4.5.2` live-verified, `4.5.3` `observation_only`, `4.6.2` statically translated and verified against the on-disk PE binary (`78/78` signatures), Node VM fake-memory tests, save schema, and knowledge bundle, with live testing pending against a running 4.6.2 game).
 - Non-aggression pacts may still be rejected by a hardcoded engine check that returns no reason text; the cause has not been pinned down, so this path is not reliable yet.
 - `end_rivalry` is limited by the game rule that a rivalry cannot be ended within ten years of being declared, and has not been live-verified.
 
 ## Further documentation
 
-The full tool list, arguments, and per-item live status are in [docs/usage-4.5.2.md](docs/usage-4.5.2.md). Connection details for an already running game are in [docs/attach-existing.md](docs/attach-existing.md).
+The full tool list, arguments, and per-item status are in [docs/usage-4.6.2.md](docs/usage-4.6.2.md) and [docs/usage-4.5.2.md](docs/usage-4.5.2.md). Version compatibility details are in [docs/compatibility.md](docs/compatibility.md), and connection details for an already running game are in [docs/attach-existing.md](docs/attach-existing.md).
 
 This repository ships source, a Mod template, and tests only. It does not include the game itself, the knowledge JSON, real save files, or a machine-local MCP config. Licensed under MIT.

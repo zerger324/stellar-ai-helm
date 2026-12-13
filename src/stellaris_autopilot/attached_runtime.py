@@ -233,15 +233,17 @@ class AttachedRuntime:
         if observed is None:
             observed, receipt = self._fresh_identity()
         meta = observed.state.get("metadata", {})
-        game_version = getattr(self.native, "game_version", "Cygnus v4.5.2")
+        game_version = getattr(self.native, "game_version", None)
         observation_only = getattr(self.native, "observation_only", False) is True
-        identity_ok = (observed.state.get("country_id") == "0" and meta.get("player_country_ids") == ["0"]
+        identity_ok = (isinstance(game_version, str) and bool(game_version)
+                       and observed.state.get("country_id") == "0" and meta.get("player_country_ids") == ["0"]
                        and meta.get("ironman") in (False, "no") and meta.get("multiplayer") not in (True, "yes")
                        and meta.get("game_version") == game_version and bool(meta.get("campaign_id")))
         if observed is not None and not identity_ok and receipt.get("reused_existing_dump"):
             observed, receipt = self._fresh_identity()
             meta = observed.state.get("metadata", {})
-            identity_ok = (observed.state.get("country_id") == "0" and meta.get("player_country_ids") == ["0"]
+            identity_ok = (isinstance(game_version, str) and bool(game_version)
+                           and observed.state.get("country_id") == "0" and meta.get("player_country_ids") == ["0"]
                            and meta.get("ironman") in (False, "no") and meta.get("multiplayer") not in (True, "yes")
                            and meta.get("game_version") == game_version and bool(meta.get("campaign_id")))
         if not identity_ok:

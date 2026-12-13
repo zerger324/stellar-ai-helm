@@ -52,6 +52,8 @@ class Process:
 
 
 class Native:
+    game_version = "Cygnus v4.5.2"
+
     def __init__(self):
         self.calls = []
         self.closed = 0
@@ -832,3 +834,35 @@ def test_initialize_rejects_an_active_legacy_inbox(tmp_path, monkeypatch):
 
     assert not (env.user_dir / ("qs_attach_events_" + TOKEN + ".txt")).exists()
     env.runtime.close()
+
+
+def test_initialize_reads_native_game_version_for_462_and_rejects_missing_version(tmp_path, monkeypatch):
+    env = make_runtime(tmp_path, with_connection=False)
+    env.native.game_version = "Corona Borealis v4.6.2"
+    state_462 = base_state()
+    state_462["metadata"]["game_version"] = "Corona Borealis v4.6.2"
+    after_462 = verified_state()
+    after_462["metadata"]["game_version"] = "Corona Borealis v4.6.2"
+    observations = iter([observation(state_462, "b" * 64), observation(after_462, "a" * 64)])
+    monkeypatch.setattr(env.runtime, "_fresh",
+                        lambda: (next(observations), {"runtime": {"paused": True}}))
+    patch_package(monkeypatch, [])
+    env.runtime.initialize()
+    assert env.runtime.initial_summary["game_version"] == "Corona Borealis v4.6.2"
+    env.runtime.close()
+
+    env_missing = make_runtime(tmp_path / "missing", with_connection=False)
+    env_missing.runtime.native = SimpleNamespace(
+        bind_existing_window=env.native.bind_existing_window,
+        load_attached_events=env.native.load_attached_events,
+        run_inbox=env.native.run_inbox,
+        request_dump=env.native.request_dump,
+        result=env.native.result,
+        close=env.native.close,
+    )
+    monkeypatch.setattr(env_missing.runtime, "_fresh",
+                        lambda: (observation(base_state(), "b" * 64), {"runtime": {"paused": True}}))
+    patch_package(monkeypatch, [])
+    with pytest.raises(CampaignError, match="single-player non-Ironman country 0"):
+        env_missing.runtime.initialize()
+    env_missing.runtime.close()

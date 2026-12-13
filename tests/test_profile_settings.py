@@ -191,3 +191,37 @@ def test_prepare_profile_does_not_create_a_hardcoded_settings_template(tmp_path,
 
     assert not (user_dir / "settings.txt").exists()
     assert not (user_dir / "pdx_settings.txt").exists()
+    descriptor = (root / "userdir" / "mod" / "qs_campaign_bridge" / "descriptor.mod").read_text(encoding="utf-8")
+    assert 'supported_version="4.6.*"' in descriptor
+
+
+def test_serve_campaign_launch_owned_uses_build_for_executable(tmp_path, monkeypatch):
+    from stellaris_autopilot.campaign import CampaignError
+    from stellaris_autopilot.native_builds import CYGNUS_453_SHA256, NativeBuild
+
+    serve_campaign = _load_serve_campaign()
+    root = tmp_path / "campaign"
+    (root / "userdir").mkdir(parents=True)
+    game_dir = tmp_path / "game"
+    game_dir.mkdir()
+    exe = game_dir / "stellaris.exe"
+    exe.write_bytes(b"fake exe")
+    store = _FakeStore(root, tmp_path / "source.sav")
+    store.load = lambda: {
+        "country_id": "0", "campaign_id": "campaign-1", "game_version": "Corona Borealis v4.6.2",
+        "sessions": [{"token": "a" * 32}],
+    }
+
+    monkeypatch.setattr(serve_campaign, "no_other_game", lambda: None)
+    monkeypatch.setattr(serve_campaign, "check_steam_session", lambda: True)
+    monkeypatch.setattr(serve_campaign, "build_for_executable",
+                        lambda path: NativeBuild(CYGNUS_453_SHA256, "Cygnus v4.5.3", True))
+    with pytest.raises(CampaignError, match="Unsupported game executable"):
+        serve_campaign.launch_owned(store, game_dir)
+
+    launched = []
+    monkeypatch.setattr(serve_campaign, "build_for_executable",
+                        lambda path: NativeBuild("c" * 64, "Corona Borealis v4.6.2", False))
+    monkeypatch.setattr(serve_campaign, "launch_game", lambda e, u, t: launched.append((e, u, t)) or "proc")
+    assert serve_campaign.launch_owned(store, game_dir) == "proc"
+    assert launched == [(exe, root / "userdir", "a" * 32)]

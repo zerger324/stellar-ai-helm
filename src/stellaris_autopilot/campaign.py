@@ -741,6 +741,7 @@ class CampaignStore:
         _, expected = _decode(_gamestate(path), path, manifest["country_id"])
         initialization = None
         if gameplay_state(expected) != gameplay_state(observation.state):
+            # Measured 4.5.2-only first-load queue cache exception; keep scoped to Cygnus v4.5.2.
             if checkpoint.get("kind") == "imported_save" and manifest["game_version"] == "Cygnus v4.5.2":
                 initialization = imported_queue_initialization(expected, observation.state)
             if initialization is None:

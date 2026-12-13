@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from .campaign import CampaignError
+from . import native_builds
 from .native_builds import LEGACY_SHA256, build_for_hash, supported_versions
 
 
@@ -46,15 +47,31 @@ def _action_kind(action) -> str:
     return head if head in _ACTION_KINDS else "unknown"
 
 
+def _supported_builds() -> list[dict]:
+    builds = getattr(native_builds, "_BUILDS", {})
+    return [
+        {
+            "game_version": build.game_version,
+            "sha256": build.sha256,
+            "control_scope": ("observation_pause_checkpoint_only" if build.observation_only
+                              else "locally_authorized_actions"),
+        }
+        for build in builds.values()
+    ]
+
+
 def executable_evidence(executable: Path) -> dict:
     """The hash is authoritative; the adjacent launcher version is only a label."""
+    versions = supported_versions()
+    builds = _supported_builds()
     result = {
         "supported": None,
         "sha256": None,
         "installed_version_hint": None,
-        "supported_game_version": PINNED_GAME_VERSION,
-        "supported_sha256": LEGACY_SHA256,
-        "supported_game_versions": supported_versions(),
+        "supported_game_version": versions[0] if versions else PINNED_GAME_VERSION,
+        "supported_sha256": builds[0]["sha256"] if builds else LEGACY_SHA256,
+        "supported_game_versions": versions,
+        "supported_builds": builds,
         "requires_native_adapter": None,
         "knowledge_rebuild_enables_native_calls": False,
     }

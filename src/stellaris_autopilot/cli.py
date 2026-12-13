@@ -53,6 +53,7 @@ def install_mod(mod_dir: Path):
     shutil.copytree(source, destination)
     with launcher.open("x", encoding="utf-8") as stream:
         stream.write('name="Stellaris AI Autopilot Bridge"\nversion="0.1.0"\n'
+                     'supported_version="v4.6.*"\n'
                      f'path="{destination.as_posix()}"\ntags={{ "Utilities" }}\n')
     emit({"installed": str(destination), "launcher": str(launcher),
           "next": "Enable in Paradox Launcher; test saa.1 and inspect error.log before enabling actions"})

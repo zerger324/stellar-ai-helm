@@ -548,3 +548,153 @@ def test_unknown_country_and_missing_date(tmp_path):
         read_save(write_save(tmp_path), country_id='99')
     with pytest.raises(SaveError, match='date'):
         read_save(write_save(tmp_path, 'player={country=0} country={0={}}'))
+
+
+V462_SAVE = '''version="Corona Borealis v4.6.2" date="2209.08.24" ironman=no multiplayer=no
+player={ { name="Human" country=0 } }
+country={
+  0={
+    name="Yoerfu"
+    active_policies={
+      { policy="diplomatic_stance" selected="diplo_stance_expansionist" }
+      { policy="war_philosophy" selected="unrestricted_wars" }
+    }
+    tech_status={
+      technology="tech_physics_1" level=1 technology="tech_society_1" level=1
+      physics_queue={ { technology="tech_administrative_ai" date="2209.08.24" } }
+      society_queue={ { technology="tech_doctrine_fleet_size_1" date="2209.08.24" } }
+      engineering_queue={ { progress=525.84367 technology="tech_alloys_1" date="2208.07.09" } }
+      alternatives={
+        physics={ tech_administrative_ai tech_shields_3 }
+        society={ tech_doctrine_fleet_size_1 }
+        engineering={ tech_alloys_1 }
+      }
+      auto_researching_physics=no auto_researching_society=no auto_researching_engineering=no
+    }
+  }
+}
+planets={planet={
+  8={
+    owner=0 controller=0 name="Yoerphia" colony=4060086272 build_queue=3959422976
+  }
+}}
+colony={
+  4060086272={
+    carrier={ type=planet reference=8 }
+    districts={ 613 614 }
+  }
+}
+districts={
+  613={ zone_slots={ 218104035 232 } type="district_nexus" level=4 }
+  614={ zone_slots={ 1929379843 } type="district_generator" level=5 }
+}
+zone_slots={
+  218104035={ zone_slot="slot_city_government" zone=612 }
+  232={ zone_slot="slot_city_01" }
+  1929379843={ zone_slot="slot_energy" }
+}
+zones={
+  612={ type="zone_default" buildings={ 0 1 } }
+}
+buildings={
+  0={ type="building_machine_capital" position=0 }
+  1={ type="building_research_lab_1" position=1 }
+}
+'''
+
+
+def test_v462_zone_slots_research_zero_progress_and_active_policies(tmp_path):
+    state = read_save(write_save(tmp_path, V462_SAVE, zipped=True))
+    assert state['metadata']['game_version'] == 'Corona Borealis v4.6.2'
+    # Research: omitted progress in 4.6.2 active queue entry is 0.0 (known), not unknown.
+    status = state['research_status']
+    assert status['known'] is True
+    assert status['unknown_fields'] == []
+    physics = status['areas']['physics']
+    assert physics['current'] == 'tech_administrative_ai'
+    assert physics['progress_known'] is True
+    assert physics['queue'] == [
+        {'technology': 'tech_administrative_ai', 'progress': 0.0, 'progress_known': True, 'date': '2209.08.24'}
+    ]
+    assert status['areas']['engineering']['queue'][0]['progress'] == 525.84367
+    # Policies: active_policies fallback when policies block is absent.
+    assert state['empire_build']['policies']['known'] is True
+    assert state['empire_build']['policies']['value'] == [
+        {'policy': 'diplomatic_stance', 'selected': 'diplo_stance_expansionist'},
+        {'policy': 'war_philosophy', 'selected': 'unrestricted_wars'},
+    ]
+    # Zone slots: 4.6.2 district.zone_slots -> zone_slots -> zones -> buildings.
+    planet = state['planets_by_id']['8']
+    assert planet['districts_known'] is True
+    assert planet['district_levels'] == {'district_nexus': 4, 'district_generator': 5}
+    assert planet['zones_known'] is True
+    zone = planet['zones_by_id']['612']
+    assert zone['type'] == 'zone_default'
+    assert zone['slot_index'] == 0
+    assert zone['zone_slot_id'] == '218104035'
+    assert zone['slot_key'] == 'slot_city_government'
+    assert zone['buildings_known'] is True
+    assert set(zone['buildings_by_id']) == {'0', '1'}
+    assert planet['zone_slots'] == [
+        {
+            'district_id': '613',
+            'district_type': 'district_nexus',
+            'slots': [
+                {'slot_index': 0, 'occupied': True, 'zone_id': '612', 'type': 'zone_default',
+                 'zone_slot_id': '218104035', 'slot_key': 'slot_city_government'},
+                {'slot_index': 1, 'occupied': False, 'zone_slot_id': '232', 'slot_key': 'slot_city_01'},
+            ],
+        },
+        {
+            'district_id': '614',
+            'district_type': 'district_generator',
+            'slots': [
+                {'slot_index': 0, 'occupied': False, 'zone_slot_id': '1929379843', 'slot_key': 'slot_energy'},
+            ],
+        },
+    ]
+
+
+def test_v462_missing_research_queue_remains_unknown_and_invalid_progress_rejected(tmp_path):
+    missing_eng = V462_SAVE.replace(
+        'engineering_queue={ { progress=525.84367 technology="tech_alloys_1" date="2208.07.09" } }\n', ''
+    )
+    status = read_save(write_save(tmp_path, missing_eng))['research_status']
+    assert status['known'] is False
+    assert 'engineering.queue' in status['unknown_fields']
+    assert status['areas']['engineering']['current_known'] is False
+    assert status['areas']['engineering']['queue_known'] is False
+    assert status['areas']['physics']['progress_known'] is True
+
+    bad_progress = V462_SAVE.replace(
+        'technology="tech_administrative_ai" date="2209.08.24"',
+        'technology="tech_administrative_ai" progress=unknown date="2209.08.24"',
+    )
+    bad_status = read_save(write_save(tmp_path, bad_progress))['research_status']
+    assert bad_status['known'] is False
+    assert bad_status['areas']['physics']['queue_known'] is False
+
+
+@pytest.mark.parametrize('old,new', [
+    ('zone_slots={ 218104035 232 }', 'zone_slots={ 218104035 218104035 }'),
+    ('232={ zone_slot="slot_city_01" }', '232={ zone_slot="slot_city_01" zone=612 }'),
+    ('232={ zone_slot="slot_city_01" }', '232={}'),
+    ('zone_slots={ 1929379843 }', 'zone_slots={ 232 }'),
+    ('type="district_generator" level=5', 'type="district_generator" level=5 zones={ 4294967295 }'),
+])
+def test_v462_ambiguous_or_broken_zone_slots_stay_unknown(tmp_path, old, new):
+    state = read_save(write_save(tmp_path, V462_SAVE.replace(old, new, 1)))
+    assert state['planets_by_id']['8']['zones_known'] is False
+
+
+def test_empire_build_active_policies_does_not_mask_duplicate_policies(tmp_path):
+    from stellaris_autopilot.pdx import loads
+    from stellaris_autopilot.saves import _empire_build
+
+    dup = loads('policies={} policies={a=1} active_policies={{policy=x selected=y}}')
+    assert _empire_build(dup)['policies'] == {'known': False, 'value': None}
+    active = loads('active_policies={{policy=war_philosophy selected=unrestricted_wars}}')
+    assert _empire_build(active)['policies'] == {
+        'known': True,
+        'value': [{'policy': 'war_philosophy', 'selected': 'unrestricted_wars'}],
+    }

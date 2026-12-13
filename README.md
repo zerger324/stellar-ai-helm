@@ -2,7 +2,7 @@
 
 # stellar-ai-helm
 
-在游戏运行时，通过《群星》自身的原生命令路径指挥 Stellaris 4.5.2 的 MCP 服务器。原生适配器校验 `stellaris.exe` 的精确 SHA-256，构建或哈希不符时拒绝原生控制。
+在游戏运行时，通过《群星》自身的原生命令路径指挥 Stellaris 4.5.2 / 4.6.2 的 MCP 服务器。原生适配器校验 `stellaris.exe` 的精确 SHA-256，构建或哈希不符时拒绝原生控制。
 
 推荐入口是 `scripts/serve_existing_game.py`：由你手动启动游戏、读档并保持暂停，MCP 只附加当前这一局，不启动也不关闭游戏。仓库：<https://github.com/qewewDA/stellar-ai-helm>。
 
@@ -10,11 +10,17 @@
 
 stellar-ai-helm 把一局已暂停的单人、非铁人战役接到 MCP 客户端（例如 DeepSeek Harness）。模型通过标准 MCP 工具观察帝国状态，从游戏当前允许的选项里挑选动作，再沿游戏 AI 使用的原生命令路径下单。Python 导入包名仍是 `stellaris_autopilot`，现有命令行入口 `stellaris-autopilot` 保持不变，并增加了 `stellar-ai-helm` 别名。
 
-当前原生后端只支持玩家国家 `0`。已验证构建为 `Cygnus v4.5.2 (9776)`，`stellaris.exe` 的 SHA-256 为 `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`，Frida 固定为 `17.9.4`。这是固定版本、固定样本上的实机结果，不能外推到全部 DLC、全部起源或未来版本。
+当前原生后端只支持玩家国家 `0`，Frida 固定为 `17.9.4`。受审查的构建矩阵如下：
+
+- **`Cygnus v4.5.2 (9776)`**（`stellaris.exe` SHA-256 `400df27c82ddc845aa9dce79bd468d81f18f060d299cd263e3afa93aef4f7a83`）：完整原生命令配置（`observation_only=False`），已在固定版本、固定样本上完成实机验收。
+- **`Cygnus v4.5.3`**（`stellaris.exe` SHA-256 `2f0fc2a91ccec9f77d390a5d198195927158c22444216a03596a23007fb3eafb`）：受限观察配置（`observation_only=True`，仅允许观察、核验暂停与保存检查点）。
+- **`Corona Borealis v4.6.2 (9281)`**（`stellaris.exe` SHA-256 `acacab222b23eac42b350ce6f0eb951b036cde3c6f282625dee33b2b3e710f38`，`47,419,512` 字节）：完整原生命令配置（`observation_only=False`），通过 `src/stellaris_autopilot/native_profile_462.py` 映射地址并附带 78 条实时代码前缀守卫。已完成 `scripts/scan_native_profile.py --require-462` 本地 PE 78/78 签名校验、Node VM 模拟内存测试、真实 4.6.2 存档 schema 解析与 4.6.2 知识库编译；**实机运行验收待本机运行 4.6.2 游戏时执行**。
+
+上述结果均绑定固定构建与样本，不能外推到全部 DLC、全部起源或未来版本。未来 `4.6.*` 小补丁后，可先用 `scripts/scan_native_profile.py <path-to-stellaris.exe>` 校验二进制 SHA-256 与 78 条代码前缀签名。
 
 ## 功能
 
-在附加已运行的 4.5.2 并加上 `--extended` 后，当前接口覆盖：
+在附加已运行的 4.5.2 / 4.6.2 并加上 `--extended` 后，当前接口覆盖：
 
 - **研究**：指定领域选择科技
 - **建造**：区划、建筑的入队、升级、拆除、取消与队列调整
@@ -33,7 +39,7 @@ stellar-ai-helm 把一局已暂停的单人、非铁人战役接到 MCP 客户�
 - **时间与检查点**：暂停或恢复、检查点（写入 `save games/qs_mcp`，不覆盖原存档）、断开连接
 - **批量执行**：`execute_plan` 一次串行执行 1 到 20 步
 
-工具存在不等于每一项都已在同一局实机走完全流程。逐项说明与实机状态见 [docs/usage-4.5.2.md](docs/usage-4.5.2.md)。
+工具存在不等于每一项都已在同一局实机走完全流程。逐项说明与实机状态见 [docs/usage-4.5.2.md](docs/usage-4.5.2.md) 与 [docs/usage-4.6.2.md](docs/usage-4.6.2.md)（4.6.2 实机运行待本机启动游戏时验收），构建兼容边界见 [docs/compatibility.md](docs/compatibility.md)。
 
 不加 `--extended` 时，只开放已有实机证据的基础操作：`select_research`、`queue_district`、`queue_building`、`set_paused`，以及 `issue_order` 的 `fleet_wait` 与 `fleet_orbit`。
 
@@ -54,12 +60,13 @@ stellar-ai-helm 把一局已暂停的单人、非铁人战役接到 MCP 客户�
 ## 运行要求
 
 - Windows 10/11（实机原生命令只在 Windows 上可用）
-- Stellaris 4.5.2，且 `stellaris.exe` 哈希与上面的精确 SHA-256 一致
+- 受审查并匹配精确 SHA-256 的构建：`Cygnus v4.5.2 (9776)`、`Corona Borealis v4.6.2 (9281)`（完整原生配置，待实机验收），或 `Cygnus v4.5.3`（仅观察/暂停/检查点）
 - Python 3.11+，使用 [uv](https://docs.astral.sh/uv/) 安装
 - Frida 17.9.4（`native` 额外依赖，仅 Windows 生效）
 - 单人、非铁人存档；由你手动启动游戏（不要带持久战役启动器的 `-qsowned=` 标记），读档后保持暂停
+- 中文与桌面分辨率：`scripts/serve_existing_game.py` 会通过用户目录 `settings.txt` 自动识别 `l_simp_chinese`（`localisation/simp_chinese`）用于待处理事件描述，兼容常见 `2560×1600` / `2560×1440` 环境
 
-知识库 JSON（`--knowledge-bundle`）不随仓库分发。政策、物种权利、恒星基地模块与建筑、陆军类型和舰船知识等工具需要它来核对定义。未显式指定时，默认会尝试仓库相对路径 `artifacts/qs-game-knowledge.json`，不存在则不启用知识工具。
+知识库 JSON（`--knowledge-bundle`）不随仓库分发。政策、物种权利、恒星基地模块与建筑、陆军类型和舰船知识等工具需要它来核对定义。未显式指定时，默认会依次尝试仓库相对路径 `artifacts/qs-game-knowledge.json` 与 `artifacts/qs-game-knowledge-462.json`，均不存在则不启用知识工具。4.6.2 知识包可通过 `python -m stellaris_autopilot.knowledge --game-dir "<Steam>\steamapps\common\Stellaris" --output artifacts/qs-game-knowledge-462.json --game-version "Corona Borealis v4.6.2"` 编译。
 
 ## 安装
 
@@ -122,12 +129,12 @@ uv run python scripts/serve_existing_game.py --help
 
 - 领袖招募与任命、联邦、附庸、星区管理尚未实现。
 - 非主物种的权利选项目前标为未知：游戏原生命令路径只处理主物种。
-- 原生命令仅支持哈希相符的 Stellaris 4.5.2。
+- 原生命令仅支持精确 SHA-256 受审查的构建（`4.5.2` 已实机验证，`4.5.3` 为 `observation_only`，`4.6.2` 已完成静态配置、78/78 磁盘签名校验、Node VM 与存档/知识库验证，实机运行待本机启动 4.6.2 游戏时验收）。
 - 互不侵犯条约可能被游戏引擎内部的硬编码检查拒绝，且不返回原因文本；原因尚未定位，暂不可靠。
 - `end_rivalry` 受「宣布宿敌后十年内不能结束」的游戏规则限制，尚未实机验证。
 
 ## 更多文档
 
-完整工具清单、参数和逐项实机状态见 [docs/usage-4.5.2.md](docs/usage-4.5.2.md)。附加已运行游戏的连接细节见 [docs/attach-existing.md](docs/attach-existing.md)。
+完整工具清单、参数和逐项状态见 [docs/usage-4.6.2.md](docs/usage-4.6.2.md) 与 [docs/usage-4.5.2.md](docs/usage-4.5.2.md)。版本兼容矩阵见 [docs/compatibility.md](docs/compatibility.md)，附加已运行游戏的连接细节见 [docs/attach-existing.md](docs/attach-existing.md)。
 
 本仓库只包含源码、Mod 模板和测试，不附带游戏本体、知识 JSON、真实存档或本机 MCP 配置。许可证为 MIT。
