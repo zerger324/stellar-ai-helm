@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from stellaris_autopilot import governance_commands as gc
+from stellaris_autopilot import existing_session, governance_commands as gc
 from stellaris_autopilot.direct import NATIVE_ACTIONS
 from stellaris_autopilot.extended_native import (
     RESOLVED_TYPES,
@@ -76,6 +76,7 @@ def _state(text: str = SAVE_TEXT, date: str = "2209.08.24", **resources) -> dict
 
 def test_registry_and_payload_contracts():
     assert set(gc.KINDS) <= NATIVE_ACTIONS
+    assert "governance_command" in existing_session._METHODS
     assert gc.GovernanceRequest in REQUEST_TYPES
     assert gc.ResolvedGovernanceCommand in RESOLVED_TYPES
 
