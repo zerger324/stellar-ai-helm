@@ -289,11 +289,11 @@ def _stockpiles(state: dict) -> dict | None:
     if (not isinstance(resources, dict) or not resources
             or not all(type(value) in (int, float) and math.isfinite(value) for value in resources.values())):
         return None
-    # Research "stockpiles" are recomputed by the game while paused on the
-    # same date (live 2207.01.11: physics_research 1355.41 -> 1388.65 around a
-    # defense platform enqueue), so no control command can be judged by them.
-    # Their keys stay; every other stockpile must still match exactly.
-    return {key: None if key in _UNSTABLE_STOCKPILES else value for key, value in resources.items()}
+    # Research "stockpiles" are recomputed or omitted when drained to zero by the
+    # game while paused on the same date (live 2207.01.11 drift and 2210.07.28
+    # omitted keys on 4.6.2), so no control command can be judged by them.
+    # Every other stockpile must still match exactly.
+    return {key: value for key, value in resources.items() if key not in _UNSTABLE_STOCKPILES}
 
 
 _UNSTABLE_STOCKPILES = frozenset({"physics_research", "society_research", "engineering_research"})

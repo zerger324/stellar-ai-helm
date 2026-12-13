@@ -219,7 +219,10 @@ def test_paused_research_drift_does_not_hide_a_paid_platform_but_other_stockpile
     assert verify_control_command(state, drifted, command) is False
     missing = _platform_after(state)
     del missing["resources"]["physics_research"]
-    assert verify_control_command(state, missing, command) is False
+    assert verify_control_command(state, missing, command) is True
+    missing_energy = _platform_after(state)
+    del missing_energy["resources"]["energy"]
+    assert verify_control_command(state, missing_energy, command) is False
 
 
 def test_defense_platform_rejects_non_platform_designs():
