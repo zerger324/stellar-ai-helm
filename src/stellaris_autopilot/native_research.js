@@ -360,6 +360,9 @@ function consumePending(source = 'run') {
                     : request.kind === 'add_system_claim' ? prepareClaimCommand(request)
                     : (request.kind === 'declare_war' || request.kind === 'offer_peace') ? prepareWarCommand(request)
                     : request.kind === 'set_ship_design' ? prepareShipDesignCommand(request)
+                    : (typeof prepareGovernanceCommand === 'function' && typeof canonicalGovernanceRequest === 'function'
+                        && canonicalGovernanceRequest(request) !== null)
+                    ? prepareGovernanceCommand(request)
                     : ['upgrade_building', 'demolish_building', 'convert_zone', 'cancel_construction'].includes(request.kind)
                     ? preparePlanetCommand(request) : prepareFleetCommand(request);
                 command = prepared.command;
@@ -553,7 +556,8 @@ rpc.exports = {
                 || (typeof canonicalClaimRequest === 'function' ? canonicalClaimRequest(request) : null)
                 || (typeof canonicalWarRequest === 'function' ? canonicalWarRequest(request) : null)
                 || (typeof canonicalShipDesignRequest === 'function' ? canonicalShipDesignRequest(request) : null)
-                || (typeof canonicalAvailabilityRequest === 'function' ? canonicalAvailabilityRequest(request) : null);
+                || (typeof canonicalAvailabilityRequest === 'function' ? canonicalAvailabilityRequest(request) : null)
+                || (typeof canonicalGovernanceRequest === 'function' ? canonicalGovernanceRequest(request) : null);
             if (canonical === null) throw new Error('Unknown native kind or malformed typed payload');
         }
         if (states.has(request.token)) {

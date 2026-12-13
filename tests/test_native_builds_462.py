@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -121,6 +122,21 @@ function makePtrClass(arena) {
       return { valueOf: () => Number(val), toNumber: () => Number(val), toBigInt: () => val };
     }
     writeU64(v) { const r = arena._resolve(this.addr, 8); r.slab.dv.setBigUint64(r.off, BigInt(v), true); }
+    readS64() {
+      const r = arena._resolve(this.addr, 8);
+      const val = r.slab.dv.getBigInt64(r.off, true);
+      return {
+        valueOf: () => Number(val),
+        toNumber: () => Number(val),
+        toBigInt: () => val,
+        compare: (other) => {
+          const ov = typeof other === 'object' && other !== null && typeof other.toBigInt === 'function'
+            ? other.toBigInt() : BigInt(other);
+          return val < ov ? -1 : val > ov ? 1 : 0;
+        },
+      };
+    }
+    writeS64(v) { const r = arena._resolve(this.addr, 8); r.slab.dv.setBigInt64(r.off, BigInt(v), true); }
     readPointer() { return new Ptr(this.readU64().toBigInt()); }
     writePointer(v) { this.writeU64(new Ptr(v).addr); }
     readByteArray(n) { return arena.readBytes(this.addr, Number(n)); }
@@ -433,7 +449,84 @@ function runFunctionalSuite() {
   new Ptr(baseAddr + 0x25c0f40n).add(0x40).writePointer(baseAddr + 0x1ed5a60n);
   new Ptr(baseAddr + 0x25c0f40n).add(0x48).writePointer(baseAddr + 0x1ed59f0n);
 
-  const calls = { loadFile: [], dispatched: [], diploCreate: [], eventOpt: [], cleanup: [] };
+  // 9. Governance structures (traditions, perks, council agenda, first contact, leader traits)
+  const govVtables = [
+    [0x25333d8n, 0x1caf90n, 0x796a20n, 0x796a90n],
+    [0x2533490n, 0x1caf90n, 0x796c30n, 0x796ca0n],
+    [0x2587e18n, 0x1cafd0n, 0x78cd70n, 0x78c840n],
+    [0x2588320n, 0x1cafd0n, 0x78d440n, 0x78ce00n],
+    [0x2587970n, 0x690db0n, 0x790260n, 0x790150n],
+    [0x25c1168n, 0x792500n, 0x1ed6ab0n, 0x1ed65d0n],
+  ];
+  for (const [vt, dt, va, ex] of govVtables) {
+    new Ptr(baseAddr + vt).writePointer(baseAddr + dt);
+    new Ptr(baseAddr + vt).add(0x40).writePointer(baseAddr + va);
+    new Ptr(baseAddr + vt).add(0x48).writePointer(baseAddr + ex);
+  }
+  const [tradAdopt, tradOk, tradActuallyPerk] = writeFlatDb(0x3357710, [
+    'tr_discovery_adopt', 'tr_discovery_to_boldly_go', 'tr_bad_perk_kind',
+  ], 0x200);
+  tradAdopt.add(0x71).writeU8(0);
+  tradAdopt.add(0x80).writeU32(1);
+  tradOk.add(0x71).writeU8(0);
+  tradOk.add(0x80).writeU32(1);
+  tradActuallyPerk.add(0x71).writeU8(0);
+  tradActuallyPerk.add(0x80).writeU32(2);
+
+  const [catDisc] = writeFlatDb(0x33573e8, ['tradition_discovery'], 0x200);
+  catDisc.add(0x71).writeU8(0);
+  catDisc.add(0x190).writePointer(tradAdopt);
+
+  const [perkOk, perkBadKind] = writeFlatDb(0x3357708, [
+    'ap_technological_ascendancy', 'ap_bad_trad_kind',
+  ], 0x200);
+  perkOk.add(0x71).writeU8(0);
+  perkOk.add(0x80).writeU32(2);
+  perkBadKind.add(0x71).writeU8(0);
+  perkBadKind.add(0x80).writeU32(1);
+
+  const govObj = arena.alloc(0x100);
+  const nullAgenda = arena.alloc(0x80);
+  const activeAgenda = arena.alloc(0x80);
+  new Ptr(baseAddr + 0x3358230n).writePointer(nullAgenda.base);
+  new Ptr(activeAgenda.base).add(0x71).writeU8(0);
+  new Ptr(govObj.base).add(0x60).writePointer(activeAgenda.base);
+  new Ptr(govObj.base).add(0x68).writeS64(500000n);
+  new Ptr(playerCountry.base).add(0x1db0).writePointer(govObj.base);
+
+  const fcPool = makePool(0x335a108, 32);
+  const fcOk = arena.alloc(0x340);
+  new Ptr(fcOk.base).add(0x08).writeU32(3);
+  new Ptr(fcOk.base).add(0x30).writeU32(0);
+  new Ptr(fcOk.base).add(0x320).writeU8(1);
+  fcPool.entries.add(3 * 16 + 8).writePointer(fcOk.base);
+
+  const fcOtherOwner = arena.alloc(0x340);
+  new Ptr(fcOtherOwner.base).add(0x08).writeU32(4);
+  new Ptr(fcOtherOwner.base).add(0x30).writeU32(1);
+  new Ptr(fcOtherOwner.base).add(0x320).writeU8(1);
+  fcPool.entries.add(4 * 16 + 8).writePointer(fcOtherOwner.base);
+
+  const fcDone = arena.alloc(0x340);
+  new Ptr(fcDone.base).add(0x08).writeU32(5);
+  new Ptr(fcDone.base).add(0x30).writeU32(0);
+  new Ptr(fcDone.base).add(0x320).writeU8(2);
+  fcPool.entries.add(5 * 16 + 8).writePointer(fcDone.base);
+
+  const traitDb = arena.alloc(0x100);
+  new Ptr(baseAddr + 0x33579e8n).writePointer(traitDb.base);
+  const traitCandidate = arena.alloc(0x40);
+  const traitNotOffered = arena.alloc(0x40);
+  const leaderPool2 = arena.alloc(16);
+  new Ptr(leaderPool2.base).writePointer(traitCandidate.base);
+  new Ptr(leaderObj.base).add(0x74c).writeS32(1);
+  new Ptr(leaderObj.base).add(0x758).writePointer(0n);
+  new Ptr(leaderObj.base).add(0x764).writeS32(0);
+  new Ptr(leaderObj.base).add(0x770).writePointer(leaderPool2.base);
+  new Ptr(leaderObj.base).add(0x77c).writeS32(1);
+
+  const calls = { loadFile: [], dispatched: [], diploCreate: [], eventOpt: [], cleanup: [],
+                  govValidateDeny: false, destroyed: [] };
   const hooks = {};
   let exportsObj = null;
   const rpc = {};
@@ -538,13 +631,63 @@ function runFunctionalSuite() {
       }
       if (rva === 0xa4fde0) { args[0].add(0x20).writeU32(args[1].add(0x20).readU32()); return undefined; }
       if (rva === 0xa4fe00) { args[0].add(0x24).writeU32(args[1].add(0x20).readU32()); return undefined; }
+      if (rva === 0x25b2f0 || rva === 0x25b340) {
+        const p = new Ptr(arena.alloc(0x30).base);
+        p.writePointer(baseAddr + (rva === 0x25b2f0 ? 0x25333d8n : 0x2533490n));
+        p.add(0x20).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0x7a1850 || rva === 0x7a18a0) {
+        const p = new Ptr(arena.alloc(0x28).base);
+        p.writePointer(baseAddr + (rva === 0x7a1850 ? 0x2587e18n : 0x2588320n));
+        p.add(0x20).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0x7a1cd0) {
+        const p = new Ptr(arena.alloc(0x58).base);
+        p.writePointer(baseAddr + 0x2587970n);
+        p.add(0x48).writeU64(15);
+        p.add(0x50).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0xd02dd0) {
+        const p = new Ptr(arena.alloc(0x58).base);
+        p.writePointer(baseAddr + 0x25c1168n);
+        p.add(0x20).writeU32(0xffffffff);
+        p.add(0x24).writeU32(0xffffffff);
+        p.add(0x50).writeU64(15);
+        return p;
+      }
+      if (rva === 0x4e6da0) { // CCouncilAgenda::GetCost(agenda, outCost, country, 0)
+        args[1].writeS64(1000000n);
+        return args[1];
+      }
+      if (rva === 0x558b20) { // CLeaderTraitDatabase::Find(db, CString*)
+        const cstr = args[1];
+        const len = cstr.add(0x20).readU64().toNumber();
+        const cap = cstr.add(0x28).readU64().toNumber();
+        const name = (cap >= 16 ? cstr.add(0x10).readPointer() : cstr.add(0x10)).readUtf8String(len);
+        if (name === 'leader_trait_offered') return new Ptr(traitCandidate.base);
+        if (name === 'leader_trait_other') return new Ptr(traitNotOffered.base);
+        return new Ptr(0n);
+      }
+      if (rva === 0x1caf90 || rva === 0x1cafd0 || rva === 0x690db0 || rva === 0x792500 || rva === 0x781640) {
+        calls.destroyed.push(rva);
+        return undefined;
+      }
+      if (rva === 0x796a20 || rva === 0x796c30 || rva === 0x78cd70 || rva === 0x78d440 ||
+          rva === 0x790260 || rva === 0x1ed6ab0) {
+        if (calls.govValidateDeny) return 0;
+        return 1;
+      }
       if (rva === 0xbdc3b0 || rva === 0xaad360 || rva === 0x7904c0 || rva === 0x78f900 ||
-          rva === 0x1ed5a60 || rva === 0xaffbf0) return 1;
+          rva === 0x1ed5a60 || rva === 0xaffbf0) return calls.govValidateDeny ? 0 : 1;
       if (rva === 0x690730) { // dispatch
         const cmd = args[0];
         const vtable = cmd.readPointer().addr - baseAddr;
         const entry = { vtableRva: Number(vtable), queueCmdPayload: null, zoneSlotWritten: null,
-                        envoyAssignment: null, diploGoalSet: null, starbaseSlotWritten: null };
+                        envoyAssignment: null, diploGoalSet: null, starbaseSlotWritten: null,
+                        govFields: null };
         if (vtable === 0x25b7800n) {
           const payload = cmd.add(0x20).readPointer();
           entry.queueCmdPayload = Number(payload.readPointer().addr - baseAddr);
@@ -552,6 +695,25 @@ function runFunctionalSuite() {
           if (entry.queueCmdPayload === 0x2532ee8) entry.starbaseSlotWritten = payload.add(0x14).readU32();
         } else if (vtable === 0x25c0f40n) {
           entry.envoyAssignment = cmd.add(0x28).readU32();
+          entry.govFields = {
+            envoy: cmd.add(0x20).readU32(), locType: cmd.add(0x24).readU8(),
+            assignment: cmd.add(0x28).readU32(), target: cmd.add(0x2c).readU32(),
+          };
+        } else if (vtable === 0x25333d8n || vtable === 0x2533490n) {
+          entry.govFields = {
+            country: cmd.add(0x20).readU32(),
+            targetPtr: cmd.add(0x28).readPointer().toString(),
+          };
+        } else if (vtable === 0x2587970n) {
+          const len = cmd.add(0x40).readU64().toNumber();
+          const cap = cmd.add(0x48).readU64().toNumber();
+          const txt = (cap >= 16 ? cmd.add(0x30).readPointer() : cmd.add(0x30)).readUtf8String(len);
+          entry.govFields = { country: cmd.add(0x50).readU32(), agenda: txt };
+        } else if (vtable === 0x25c1168n) {
+          const len = cmd.add(0x48).readU64().toNumber();
+          const cap = cmd.add(0x50).readU64().toNumber();
+          const txt = (cap >= 16 ? cmd.add(0x38).readPointer() : cmd.add(0x38)).readUtf8String(len);
+          entry.govFields = { leader: cmd.add(0x20).readU32(), country: cmd.add(0x24).readU32(), trait: txt };
         }
         calls.dispatched.push(entry);
         return undefined;
@@ -655,8 +817,317 @@ function runFunctionalSuite() {
   return results;
 }
 
+function runGovernanceSuite() {
+  const baseSuite = runFunctionalSuite();
+  return baseSuite;
+}
+
+function runGovStandalone() {
+  const arena = new Arena();
+  const Ptr = makePtrClass(arena);
+  const baseAddr = 0x140000000n;
+  installSignatures(arena, baseAddr, job.signatures);
+  arena.alloc(0x100000, baseAddr + 0x3300000n);
+  arena.alloc(0x100000, baseAddr + 0x2500000n);
+  arena.alloc(0x40000, baseAddr + 0x24e0000n);
+
+  function writeFlatDb(globalRva, keys, extraSize = 0x200) {
+    const db = arena.alloc(0x80);
+    const ptrArr = arena.alloc(Math.max(1, keys.length) * 8);
+    const objs = keys.map((k, idx) => {
+      const obj = arena.alloc(extraSize);
+      const p = new Ptr(obj.base);
+      const text = arena.alloc(k.length + 4);
+      arena.writeAscii(text.base, k);
+      p.add(0x20).writePointer(text.base);
+      p.add(0x30).writeU64(k.length);
+      p.add(0x38).writeU64(Math.max(31, k.length + 1));
+      new Ptr(ptrArr.base).add(idx * 8).writePointer(p);
+      return p;
+    });
+    new Ptr(db.base).add(0x58).writePointer(ptrArr.base);
+    new Ptr(db.base).add(0x64).writeU32(keys.length);
+    new Ptr(baseAddr + BigInt(globalRva)).writePointer(db.base);
+    return objs;
+  }
+  function makePool(globalRva, maxEntries) {
+    const pool = arena.alloc(0x40);
+    const entries = arena.alloc(maxEntries * 16);
+    new Ptr(pool.base).add(0x18).writePointer(entries.base);
+    new Ptr(pool.base).add(0x20).writeU32(maxEntries);
+    new Ptr(baseAddr + BigInt(globalRva)).writePointer(pool.base);
+    return { entries: new Ptr(entries.base) };
+  }
+
+  const session = arena.alloc(0x1200);
+  new Ptr(session.base).add(0x594).writeU8(1);
+  new Ptr(session.base).add(0x595).writeU8(0);
+  new Ptr(baseAddr + 0x335a3d8n).writePointer(session.base);
+
+  const countryPool = makePool(0x335a1e8, 16);
+  const playerCountry = arena.alloc(0x3000);
+  new Ptr(playerCountry.base).add(0x20).writeU32(0);
+  countryPool.entries.add(8).writePointer(playerCountry.base);
+
+  const govVtables = [
+    [0x25333d8n, 0x1caf90n, 0x796a20n, 0x796a90n],
+    [0x2533490n, 0x1caf90n, 0x796c30n, 0x796ca0n],
+    [0x2587e18n, 0x1cafd0n, 0x78cd70n, 0x78c840n],
+    [0x2588320n, 0x1cafd0n, 0x78d440n, 0x78ce00n],
+    [0x2587970n, 0x690db0n, 0x790260n, 0x790150n],
+    [0x25c1168n, 0x792500n, 0x1ed6ab0n, 0x1ed65d0n],
+    [0x25c0f40n, 0x781640n, 0x1ed5a60n, 0x1ed59f0n],
+  ];
+  for (const [vt, dt, va, ex] of govVtables) {
+    new Ptr(baseAddr + vt).writePointer(baseAddr + dt);
+    new Ptr(baseAddr + vt).add(0x40).writePointer(baseAddr + va);
+    new Ptr(baseAddr + vt).add(0x48).writePointer(baseAddr + ex);
+  }
+
+  const [tradAdopt, tradOk, tradBadKind] = writeFlatDb(0x3357710, [
+    'tr_discovery_adopt', 'tr_discovery_to_boldly_go', 'tr_wrong_kind',
+  ]);
+  tradAdopt.add(0x71).writeU8(0); tradAdopt.add(0x80).writeU32(1);
+  tradOk.add(0x71).writeU8(0); tradOk.add(0x80).writeU32(1);
+  tradBadKind.add(0x71).writeU8(0); tradBadKind.add(0x80).writeU32(2);
+
+  const [catDisc] = writeFlatDb(0x33573e8, ['tradition_discovery']);
+  catDisc.add(0x71).writeU8(0);
+  catDisc.add(0x190).writePointer(tradAdopt);
+
+  const [perkOk, perkBadKind] = writeFlatDb(0x3357708, [
+    'ap_technological_ascendancy', 'ap_wrong_kind',
+  ]);
+  perkOk.add(0x71).writeU8(0); perkOk.add(0x80).writeU32(2);
+  perkBadKind.add(0x71).writeU8(0); perkBadKind.add(0x80).writeU32(1);
+
+  const govObj = arena.alloc(0x100);
+  const nullAgenda = arena.alloc(0x80);
+  const activeAgenda = arena.alloc(0x80);
+  new Ptr(baseAddr + 0x3358230n).writePointer(nullAgenda.base);
+  new Ptr(activeAgenda.base).add(0x71).writeU8(0);
+  new Ptr(govObj.base).add(0x60).writePointer(activeAgenda.base);
+  new Ptr(govObj.base).add(0x68).writeS64(500000n);
+  new Ptr(playerCountry.base).add(0x1db0).writePointer(govObj.base);
+
+  const leaderPool = makePool(0x335a358, 16);
+  const leaderObj = arena.alloc(0x800);
+  new Ptr(leaderObj.base).add(0x20).writeU32(2);
+  leaderPool.entries.add(2 * 16 + 8).writePointer(leaderObj.base);
+
+  const fcPool = makePool(0x335a108, 16);
+  const fcOk = arena.alloc(0x340);
+  new Ptr(fcOk.base).add(0x08).writeU32(3);
+  new Ptr(fcOk.base).add(0x30).writeU32(0);
+  new Ptr(fcOk.base).add(0x320).writeU8(1);
+  fcPool.entries.add(3 * 16 + 8).writePointer(fcOk.base);
+  const fcWrongOwner = arena.alloc(0x340);
+  new Ptr(fcWrongOwner.base).add(0x08).writeU32(4);
+  new Ptr(fcWrongOwner.base).add(0x30).writeU32(1);
+  new Ptr(fcWrongOwner.base).add(0x320).writeU8(1);
+  fcPool.entries.add(4 * 16 + 8).writePointer(fcWrongOwner.base);
+  const fcFinished = arena.alloc(0x340);
+  new Ptr(fcFinished.base).add(0x08).writeU32(5);
+  new Ptr(fcFinished.base).add(0x30).writeU32(0);
+  new Ptr(fcFinished.base).add(0x320).writeU8(2);
+  fcPool.entries.add(5 * 16 + 8).writePointer(fcFinished.base);
+
+  const traitDb = arena.alloc(0x100);
+  new Ptr(baseAddr + 0x33579e8n).writePointer(traitDb.base);
+  const traitOffered = arena.alloc(0x40);
+  const traitOther = arena.alloc(0x40);
+  const traitArr = arena.alloc(16);
+  new Ptr(traitArr.base).writePointer(traitOffered.base);
+  new Ptr(leaderObj.base).add(0x74c).writeS32(1);
+  new Ptr(leaderObj.base).add(0x758).writePointer(0n);
+  new Ptr(leaderObj.base).add(0x764).writeS32(0);
+  new Ptr(leaderObj.base).add(0x770).writePointer(traitArr.base);
+  new Ptr(leaderObj.base).add(0x77c).writeS32(1);
+
+  const state = { denyValid: false, dispatched: [], destroyed: [], getCostCalls: 0, findTraitCalls: 0 };
+  let exportsObj = null;
+  const rpc = {};
+  Object.defineProperty(rpc, 'exports', { get() { return exportsObj; }, set(v) { exportsObj = v; } });
+
+  function nf(addrPtr) {
+    const rva = Number(addrPtr.addr - baseAddr);
+    return function(...args) {
+      if (rva === 0x1742f0) { // assignString
+        const dst = args[0], s = args[1].readUtf8String(Number(args[2]));
+        const buf = arena.alloc(Math.max(32, s.length + 1));
+        arena.writeAscii(buf.base, s);
+        dst.add(0x10).writePointer(buf.base);
+        dst.add(0x20).writeU64(s.length);
+        dst.add(0x28).writeU64(Math.max(31, s.length + 1));
+        return dst;
+      }
+      if (rva === 0x174470 || rva === 0x1797c0) return undefined;
+      if (rva === 0x25b2f0 || rva === 0x25b340) {
+        const p = new Ptr(arena.alloc(0x30).base);
+        p.writePointer(baseAddr + (rva === 0x25b2f0 ? 0x25333d8n : 0x2533490n));
+        p.add(0x20).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0x7a1850 || rva === 0x7a18a0) {
+        const p = new Ptr(arena.alloc(0x28).base);
+        p.writePointer(baseAddr + (rva === 0x7a1850 ? 0x2587e18n : 0x2588320n));
+        p.add(0x20).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0x7a1cd0) {
+        const p = new Ptr(arena.alloc(0x58).base);
+        p.writePointer(baseAddr + 0x2587970n);
+        p.add(0x48).writeU64(15);
+        p.add(0x50).writeU32(0xffffffff);
+        return p;
+      }
+      if (rva === 0xd02b10) {
+        const p = new Ptr(arena.alloc(0x38).base);
+        p.writePointer(baseAddr + 0x25c0f40n);
+        p.add(0x20).writeU32(0xffffffff); p.add(0x24).writeU8(0);
+        p.add(0x28).writeU32(10); p.add(0x2c).writeU32(0xffffffff);
+        p.add(0x30).writeS32(0); p.add(0x34).writeU8(1);
+        return p;
+      }
+      if (rva === 0xd02dd0) {
+        const p = new Ptr(arena.alloc(0x58).base);
+        p.writePointer(baseAddr + 0x25c1168n);
+        p.add(0x20).writeU32(0xffffffff); p.add(0x24).writeU32(0xffffffff);
+        p.add(0x50).writeU64(15);
+        return p;
+      }
+      if (rva === 0x4e6da0) { state.getCostCalls++; args[1].writeS64(1000000n); return args[1]; }
+      if (rva === 0x558b20) {
+        state.findTraitCalls++;
+        const cs = args[1];
+        const l = cs.add(0x20).readU64().toNumber();
+        const cap = cs.add(0x28).readU64().toNumber();
+        const nm = (cap >= 16 ? cs.add(0x10).readPointer() : cs.add(0x10)).readUtf8String(l);
+        if (nm === 'trait_leader_offered') return new Ptr(traitOffered.base);
+        if (nm === 'trait_leader_unoffered') return new Ptr(traitOther.base);
+        return new Ptr(0n);
+      }
+      if (rva === 0x1caf90 || rva === 0x1cafd0 || rva === 0x690db0 || rva === 0x792500 || rva === 0x781640) {
+        state.destroyed.push(rva); return undefined;
+      }
+      if ([0x796a20, 0x796c30, 0x78cd70, 0x78d440, 0x790260, 0x1ed5a60, 0x1ed6ab0].includes(rva)) {
+        return state.denyValid ? 0 : 1;
+      }
+      if (rva === 0x690730) {
+        const cmd = args[0];
+        const vt = Number(cmd.readPointer().addr - baseAddr);
+        const rec = { vtable: vt };
+        if (vt === 0x25333d8 || vt === 0x2533490) {
+          rec.country = cmd.add(0x20).readU32();
+          rec.targetPtr = cmd.add(0x28).readPointer().toString();
+        } else if (vt === 0x2587e18 || vt === 0x2588320) {
+          rec.country = cmd.add(0x20).readU32();
+        } else if (vt === 0x2587970) {
+          const l = cmd.add(0x40).readU64().toNumber();
+          const c = cmd.add(0x48).readU64().toNumber();
+          rec.agenda = (c >= 16 ? cmd.add(0x30).readPointer() : cmd.add(0x30)).readUtf8String(l);
+          rec.country = cmd.add(0x50).readU32();
+        } else if (vt === 0x25c0f40) {
+          rec.envoy = cmd.add(0x20).readU32(); rec.locType = cmd.add(0x24).readU8();
+          rec.assignment = cmd.add(0x28).readU32(); rec.target = cmd.add(0x2c).readU32();
+          rec.position = cmd.add(0x30).readS32(); rec.flag = cmd.add(0x34).readU8();
+        } else if (vt === 0x25c1168) {
+          const l = cmd.add(0x48).readU64().toNumber();
+          const c = cmd.add(0x50).readU64().toNumber();
+          rec.leader = cmd.add(0x20).readU32(); rec.country = cmd.add(0x24).readU32();
+          rec.trait = (c >= 16 ? cmd.add(0x38).readPointer() : cmd.add(0x38)).readUtf8String(l);
+        }
+        state.dispatched.push(rec);
+        return undefined;
+      }
+      return new Ptr(arena.alloc(0x40).base);
+    };
+  }
+
+  const sandbox = {
+    Process: {
+      id: 1234,
+      getModuleByName: () => { const b = new Ptr(baseAddr); return { base: b, getExportByName: () => b, findExportByName: () => b }; },
+      getCurrentThreadId: () => 1,
+    },
+    NativeFunction: function (a) { return nf(a); },
+    NativeCallback: function () { return new Ptr(0n); },
+    Memory: {
+      alloc: (n) => new Ptr(arena.alloc(n).base),
+      allocUtf8String: (s) => { const sl = arena.alloc(Buffer.byteLength(s) + 1); arena.writeAscii(sl.base, s); return new Ptr(sl.base); },
+    },
+    Interceptor: { attach: () => ({ detach() {} }) },
+    ptr: (x) => new Ptr(x),
+    NULL: new Ptr(0n),
+    send() {},
+    console,
+    rpc,
+  };
+  new vm.Script(job.source, { filename: 'native_462.js' }).runInContext(vm.createContext(sandbox));
+  const sub = exportsObj.submitGovernance;
+  let seq = 1;
+  const tok = () => 'gov-' + String(seq++);
+
+  const out = {};
+  out.tradAdoptOk = sub({ kind: 'adopt_tradition_category', country_id: '0', category_id: 'tradition_discovery', token: tok() });
+  out.tradActivateBadKind = sub({ kind: 'activate_tradition', country_id: '0', tradition_id: 'tr_wrong_kind', token: tok() });
+  out.tradActivateOk = sub({ kind: 'activate_tradition', country_id: '0', tradition_id: 'tr_discovery_to_boldly_go', token: tok() });
+  out.perkBadKind = sub({ kind: 'activate_ascension_perk', country_id: '0', perk_id: 'ap_wrong_kind', token: tok() });
+  out.perkOk = sub({ kind: 'activate_ascension_perk', country_id: '0', perk_id: 'ap_technological_ascendancy', token: tok() });
+
+  out.agendaInsufficientProgress = sub({ kind: 'finish_council_agenda', country_id: '0', early: false, token: tok() });
+  out.agendaEarlyOk = sub({ kind: 'finish_council_agenda', country_id: '0', early: true, token: tok() });
+  new Ptr(govObj.base).add(0x68).writeS64(1000000n);
+  out.agendaNormalOk = sub({ kind: 'finish_council_agenda', country_id: '0', early: false, token: tok() });
+  new Ptr(govObj.base).add(0x60).writePointer(nullAgenda.base);
+  out.agendaNullSentinel = sub({ kind: 'finish_council_agenda', country_id: '0', early: true, token: tok() });
+
+  out.setAgendaOk = sub({ kind: 'set_council_agenda', country_id: '0', agenda_id: 'agenda_infinite_creation', token: tok() });
+
+  out.fcWrongOwner = sub({ kind: 'assign_envoy_first_contact', country_id: '0', envoy_id: '2', first_contact_id: '4', token: tok() });
+  out.fcCompleted = sub({ kind: 'assign_envoy_first_contact', country_id: '0', envoy_id: '2', first_contact_id: '5', token: tok() });
+  out.fcOk = sub({ kind: 'assign_envoy_first_contact', country_id: '0', envoy_id: '2', first_contact_id: '3', token: tok() });
+  out.unassignOk = sub({ kind: 'unassign_envoy', country_id: '0', envoy_id: '2', token: tok() });
+
+  out.traitNotInPool = sub({ kind: 'pick_leader_trait', country_id: '0', leader_id: '2', trait_id: 'trait_leader_unoffered', token: tok() });
+  out.traitOk = sub({ kind: 'pick_leader_trait', country_id: '0', leader_id: '2', trait_id: 'trait_leader_offered', token: tok() });
+  new Ptr(leaderObj.base).add(0x74c).writeS32(0);
+  out.traitNoPendingPicks = sub({ kind: 'pick_leader_trait', country_id: '0', leader_id: '2', trait_id: 'trait_leader_offered', token: tok() });
+
+  // IsValid denial triggers destroyUnsubmitted + blocked status
+  state.denyValid = true;
+  out.invalidAgendaRejected = sub({ kind: 'set_council_agenda', country_id: '0', agenda_id: 'agenda_denied', token: tok() });
+  state.denyValid = false;
+
+  // Idempotency and conflict on token reuse
+  const idempToken = 'fixed-gov-token-1';
+  out.idempFirst = sub({ kind: 'unassign_envoy', country_id: '0', envoy_id: '2', token: idempToken });
+  out.idempSecond = sub({ kind: 'unassign_envoy', country_id: '0', envoy_id: '2', token: idempToken });
+  try {
+    sub({ kind: 'set_council_agenda', country_id: '0', agenda_id: 'agenda_other', token: idempToken });
+  } catch (e) {
+    out.idempConflictErr = String(e && e.message);
+  }
+
+  // Empty token / bad country rejected with thrown Error
+  try { sub({ kind: 'unassign_envoy', country_id: '0', envoy_id: '2', token: '' }); } catch (e) { out.emptyTokenErr = String(e && e.message); }
+  try { sub({ kind: 'unassign_envoy', country_id: '1', envoy_id: '2', token: tok() }); } catch (e) { out.badCountryErr = String(e && e.message); }
+
+  // Unpaused game blocks safely
+  new Ptr(session.base).add(0x594).writeU8(0);
+  out.unpausedBlocked = sub({ kind: 'unassign_envoy', country_id: '0', envoy_id: '2', token: tok() });
+
+  out.state = state;
+  out.expectedAdoptPtr = tradAdopt.toString();
+  out.expectedTradPtr = tradOk.toString();
+  out.expectedPerkPtr = perkOk.toString();
+  return out;
+}
+
 if (job.mode === 'guard') {
   process.stdout.write(JSON.stringify(job.cases.map(runGuardCheck)));
+} else if (job.mode === 'governance') {
+  process.stdout.write(JSON.stringify(runGovStandalone()));
 } else {
   process.stdout.write(JSON.stringify(runFunctionalSuite()));
 }
@@ -664,15 +1135,18 @@ if (job.mode === 'guard') {
 
 
 def _run_node(job: dict) -> dict | list:
-    completed = subprocess.run(
-        ["node", "-e", NODE_VM_462_HARNESS],
-        input=json.dumps(job),
-        text=True,
-        capture_output=True,
-        check=True,
-        timeout=30,
-    )
-    return json.loads(completed.stdout)
+    with tempfile.TemporaryDirectory() as tmp:
+        harness_path = Path(tmp) / "harness_462.js"
+        harness_path.write_text(NODE_VM_462_HARNESS, encoding="utf-8")
+        completed = subprocess.run(
+            ["node", str(harness_path)],
+            input=json.dumps(job),
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+        return json.loads(completed.stdout)
 
 
 def _code_hex_tokens(js_source: str) -> list[int]:
@@ -708,10 +1182,18 @@ def test_462_build_selection_and_rejection(tmp_path: Path):
 def test_462_rendered_js_has_no_stale_rvas_or_tokens():
     rendered = native_builds.render_native_source(CORONA, PACKAGE_DIR)
     assert len(np462._RVA_462) == 152
-    assert len(np462._SIGNATURES_462) == 78
+    assert len(np462._SIGNATURES_462) == 102
     assert "This build permits observation, pause and checkpoints only" not in rendered
     assert "load_attached_events" in rendered
     assert "zone_slot_id" in rendered
+    assert "rpc.exports.submitGovernance = submitGovernance;" in rendered
+
+    # Legacy 4.5.2 and Cygnus 4.5.3 must never include native_governance.js
+    for other_sha in (native_builds.LEGACY_SHA256, native_builds.CYGNUS_453_SHA256):
+        other = native_builds.build_for_hash(other_sha)
+        assert other is not None
+        other_js = native_builds.render_native_source(other, PACKAGE_DIR)
+        assert "submitGovernance" not in other_js
 
     # Every signature is embedded in the guard preamble
     for rva, hx in np462._SIGNATURES_462:
@@ -725,7 +1207,7 @@ def test_462_rendered_js_has_no_stale_rvas_or_tokens():
     stale_rvas = set(np462._RVA_462) | {0x3F3C50}
     assert not (code_tokens & stale_rvas), f"Residual 4.5.2 RVAs: {sorted(hex(x) for x in code_tokens & stale_rvas)}"
 
-    expected_rvas = set(np462._RVA_462.values()) | np462._EXTRA_462_RVAS
+    expected_rvas = set(np462._RVA_462.values()) | np462._EXTRA_462_RVAS | np462._GOVERNANCE_462_RVAS
     assert expected_rvas <= code_tokens
 
     unmapped = {
@@ -741,7 +1223,7 @@ def test_462_rendered_js_has_no_stale_rvas_or_tokens():
 
 
 def test_462_transforms_fail_loudly_when_targets_change(tmp_path: Path):
-    all_names = native_builds.SOURCES + native_builds.LEGACY_ONLY_SOURCES
+    all_names = native_builds.SOURCES + native_builds.LEGACY_ONLY_SOURCES + native_builds.CORONA_462_ONLY_SOURCES
     for name in all_names:
         (tmp_path / name).write_text((PACKAGE_DIR / name).read_text(encoding="utf-8"), encoding="utf-8")
 
@@ -758,15 +1240,25 @@ def test_462_transforms_fail_loudly_when_targets_change(tmp_path: Path):
     with pytest.raises(ValueError, match="Unmapped 4.6.2 RVA token"):
         native_builds.render_native_source(CORONA, tmp_path)
 
+    # Restore research and inject unmapped RVA in native_governance.js
+    research.write_text((PACKAGE_DIR / "native_research.js").read_text(encoding="utf-8"), encoding="utf-8")
+    gov = tmp_path / "native_governance.js"
+    gov.write_text((PACKAGE_DIR / "native_governance.js").read_text(encoding="utf-8") + "\nconst x = 0x2222222;\n",
+                   encoding="utf-8")
+    with pytest.raises(ValueError, match="Unmapped 4.6.2 RVA token in governance JS code"):
+        native_builds.render_native_source(CORONA, tmp_path)
+
 
 @SKIP_NODE
-def test_462_node_vm_syntax_and_78_signature_guard():
+def test_462_node_vm_syntax_and_signature_guard():
     rendered = native_builds.render_native_source(CORONA, PACKAGE_DIR)
     sigs = [[rva, hx] for rva, hx in np462._SIGNATURES_462]
+    assert len(sigs) == 102
     cases = [{"name": "clean", "mutation": None}]
-    # Mutate first, middle, variable-width 60B (0xaac5a0), and final signature bytes
+    # Mutate first, middle, variable-width 60B (0xaac5a0), governance GetCost (0x4e6da0), and final signature bytes
     var_idx = next(i for i, (_, hx) in enumerate(np462._SIGNATURES_462) if len(hx) > 64)
-    for idx, label in [(0, "first"), (38, "middle"), (var_idx, "varlen-tail"), (77, "last")]:
+    gov_idx = next(i for i, (rva, _) in enumerate(np462._SIGNATURES_462) if rva == 0x4E6DA0)
+    for idx, label in [(0, "first"), (38, "middle"), (var_idx, "varlen-tail"), (gov_idx, "gov-cost"), (101, "last")]:
         rva, hx = np462._SIGNATURES_462[idx]
         byte_off = (len(hx) // 2 - 1) if label == "varlen-tail" else 0
         cases.append({
@@ -833,6 +1325,77 @@ def test_462_node_vm_fake_memory_deltas():
     assert any(d["starbaseSlotWritten"] == 0 for d in dispatched)
 
 
+@SKIP_NODE
+def test_462_node_vm_governance_submit():
+    rendered = native_builds.render_native_source(CORONA, PACKAGE_DIR)
+    sigs = [[rva, hx] for rva, hx in np462._SIGNATURES_462]
+    res = _run_node({"mode": "governance", "source": rendered, "signatures": sigs})
+
+    assert res["tradAdoptOk"]["status"] == "submitted"
+    assert res["tradActivateBadKind"]["status"] == "blocked"
+    assert "ascension perk" in res["tradActivateBadKind"]["reason"]
+    assert res["tradActivateOk"]["status"] == "submitted"
+    assert res["perkBadKind"]["status"] == "blocked"
+    assert "does not have perk kind" in res["perkBadKind"]["reason"]
+    assert res["perkOk"]["status"] == "submitted"
+
+    assert res["agendaInsufficientProgress"]["status"] == "blocked"
+    assert "completion cost" in res["agendaInsufficientProgress"]["reason"]
+    assert res["agendaEarlyOk"]["status"] == "submitted"
+    assert res["agendaEarlyOk"]["early"] is True
+    assert res["agendaNormalOk"]["status"] == "submitted"
+    assert res["agendaNormalOk"]["early"] is False
+    assert res["agendaNullSentinel"]["status"] == "blocked"
+    assert res["setAgendaOk"]["status"] == "submitted"
+
+    assert res["fcWrongOwner"]["status"] == "blocked"
+    assert "country 0" in res["fcWrongOwner"]["reason"]
+    assert res["fcCompleted"]["status"] == "blocked"
+    assert "completed or closed" in res["fcCompleted"]["reason"]
+    assert res["fcOk"]["status"] == "submitted"
+    assert res["unassignOk"]["status"] == "submitted"
+
+    assert res["traitNotInPool"]["status"] == "blocked"
+    assert "candidate pools" in res["traitNotInPool"]["reason"]
+    assert res["traitOk"]["status"] == "submitted"
+    assert res["traitNoPendingPicks"]["status"] == "blocked"
+    assert "no pending trait" in res["traitNoPendingPicks"]["reason"]
+
+    assert res["invalidAgendaRejected"]["status"] == "blocked"
+    assert res["idempFirst"]["status"] == "submitted"
+    assert res["idempSecond"] == res["idempFirst"]
+    assert "Operation token is bound to a different request" in res["idempConflictErr"]
+    assert "Malformed typed governance request" in res["emptyTokenErr"]
+    assert "Malformed typed governance request" in res["badCountryErr"]
+    assert res["unpausedBlocked"]["status"] == "blocked"
+    assert "paused" in res["unpausedBlocked"]["reason"]
+
+    st = res["state"]
+    assert st["getCostCalls"] == 2
+    assert st["findTraitCalls"] == 2
+    assert st["destroyed"] == [0x690DB0]
+    dispatched = st["dispatched"]
+    # Expected 9 dispatched commands: adopt, activate_trad, activate_perk, early_agenda,
+    # finish_agenda, set_agenda, fc_assign, unassign, pick_trait, idempFirst
+    assert len(dispatched) == 10
+    assert dispatched[0] == {"vtable": 0x25333D8, "country": 0, "targetPtr": res["expectedAdoptPtr"]}
+    assert dispatched[1] == {"vtable": 0x25333D8, "country": 0, "targetPtr": res["expectedTradPtr"]}
+    assert dispatched[2] == {"vtable": 0x2533490, "country": 0, "targetPtr": res["expectedPerkPtr"]}
+    assert dispatched[3] == {"vtable": 0x2588320, "country": 0}
+    assert dispatched[4] == {"vtable": 0x2587E18, "country": 0}
+    assert dispatched[5] == {"vtable": 0x2587970, "country": 0, "agenda": "agenda_infinite_creation"}
+    assert dispatched[6] == {
+        "vtable": 0x25C0F40, "envoy": 2, "locType": 8, "assignment": 5, "target": 3, "position": 0, "flag": 1,
+    }
+    assert dispatched[7] == {
+        "vtable": 0x25C0F40, "envoy": 2, "locType": 0, "assignment": 10, "target": 0xFFFFFFFF,
+        "position": 0, "flag": 1,
+    }
+    assert dispatched[8] == {
+        "vtable": 0x25C1168, "leader": 2, "country": 0, "trait": "trait_leader_offered",
+    }
+
+
 def test_scan_native_profile_on_synthetic_pe(tmp_path: Path):
     sys.path.insert(0, str(SCRIPTS_DIR))
     try:
@@ -856,7 +1419,7 @@ def test_scan_native_profile_on_synthetic_pe(tmp_path: Path):
     exe.write_bytes(bytes(buf))
     report = scan_native_profile.scan_executable(exe)
     assert report["matched"] == 0
-    assert report["total"] == 78
+    assert report["total"] == 102
     assert report["build"] is None
     assert scan_native_profile.main([str(exe)]) == 0
     assert scan_native_profile.main([str(exe), "--require-462"]) == 1

@@ -105,6 +105,9 @@ def test_tool_contract_separates_observation_from_writes(config_path):
                           "list_planet_decisions", "enact_planet_decision", "list_species_rights", "set_species_right",
                           "queue_starbase_module", "queue_starbase_building", "recruit_army", "recruit_armies_at_starbase", "add_system_claim",
                           "list_wars", "declare_war", "offer_peace", "list_ships", "set_ship_design",
+                          "list_governance", "adopt_tradition_category", "activate_tradition",
+                          "activate_ascension_perk", "finish_council_agenda", "set_council_agenda",
+                          "assign_envoy_first_contact", "unassign_envoy", "pick_leader_trait",
                           "search_game_knowledge", "get_game_definition", "get_wiki_reference", "knowledge_status",
                           "list_ship_sizes", "list_ship_sections", "list_ship_components", "list_ship_designs",
                           "plan_intent",
@@ -123,6 +126,10 @@ def test_tool_contract_separates_observation_from_writes(config_path):
     assert tools["choose_event_option"].annotations.readOnlyHint is False
     assert set(tools["choose_event_option"].inputSchema["properties"]) == {"player_event_id", "option_index"}
     assert tools["list_diplomacy"].annotations.readOnlyHint is True
+    assert tools["list_governance"].annotations.readOnlyHint is True
+    assert not tools["list_governance"].inputSchema.get("properties")
+    assert tools["adopt_tradition_category"].annotations.readOnlyHint is False
+    assert tools["finish_council_agenda"].annotations.readOnlyHint is False
     assert not tools["list_diplomacy"].inputSchema.get("properties")
     assert tools["probe_connection"].annotations.readOnlyHint is False
     assert tools["request_observation"].annotations.readOnlyHint is False
@@ -1006,3 +1013,80 @@ def test_goodwill_setup_requires_the_modifier_on_both_sides_of_every_contacted_r
     assert direct._test_setup_verified("test_setup_goodwill", before, state(True, True))
     assert not direct._test_setup_verified("test_setup_goodwill", before, state(True, False))
     assert not direct._test_setup_verified("test_setup_goodwill", before, state(True, True, {"country_type": "swarm"}))
+
+
+class _GovernanceConnection(_EventConnection):
+    def governance_command(self, kind, **payload):
+        self.calls.append((kind, payload))
+        return {"status": "recorded"}
+
+
+def test_governance_mcp_tools_and_list_governance(config_path):
+    gov_state = {
+        "known": True,
+        "tradition_categories": ["tradition_expansion"],
+        "traditions": ["tr_expansion_adopt"],
+        "ascension_perks": [],
+        "last_picked_tradition": "tr_expansion_adopt",
+        "council_agenda": "agenda_gestalt_purge_traits",
+        "council_agenda_progress": 6495.6,
+        "council_agenda_cooldowns": {"agenda_x": {"council_agenda": "agenda_x", "start_date": "2231.05.22"}},
+        "first_contacts": {"8": {"id": "8", "owner": "0", "country": "16777222", "location": "75",
+                                 "leader": None, "stage": "default_stage_1", "status": "in_progress"}},
+        "envoys": {
+            "10": {"id": "10", "location": None, "idle": True, "cooldown": None},
+            "11": {"id": "11", "location": {"type": "country", "assignment": "improve_relations", "id": "5"},
+                   "idle": False, "cooldown": 0},
+        },
+        "leaders_with_traits": {
+            "110": {"id": "110", "class": "scientist", "level": 3, "available_trait_selections": 1,
+                    "available_traits": ["leader_trait_engineer"], "traits": ["leader_trait_psionic"]},
+        },
+        "leaders_by_id": {},
+    }
+    connection = _GovernanceConnection({"date": "2209.08.24", "country_id": "0", "governance": gov_state})
+    server = direct.build_direct_server(config_path, connection=connection)
+    listed = invoke(server, "list_governance")
+    assert listed["status"] == "observed"
+    assert listed["tradition_categories"] == ["tradition_expansion"]
+    assert listed["envoys"]["idle"] == [gov_state["envoys"]["10"]]
+    assert listed["envoys"]["assigned"] == [gov_state["envoys"]["11"]]
+    assert listed["leaders_with_traits"][0]["id"] == "110"
+    assert connection.calls == []
+
+    assert invoke(server, "adopt_tradition_category", {"category_id": "tradition_discovery"}) == {"status": "recorded"}
+    assert invoke(server, "activate_tradition", {"tradition_id": "tr_expansion_reach_for_the_stars"}) == {"status": "recorded"}
+    assert invoke(server, "activate_ascension_perk", {"perk_id": "ap_transcendent_learning"}) == {"status": "recorded"}
+    assert invoke(server, "finish_council_agenda", {"early": True}) == {"status": "recorded"}
+    assert invoke(server, "set_council_agenda", {"agenda_id": "agenda_infinite_opportunities_gestalt"}) == {"status": "recorded"}
+    assert invoke(server, "assign_envoy_first_contact", {"envoy_id": "10", "first_contact_id": "8"}) == {"status": "recorded"}
+    assert invoke(server, "unassign_envoy", {"envoy_id": "11"}) == {"status": "recorded"}
+    assert invoke(server, "pick_leader_trait", {"leader_id": "110", "trait_id": "leader_trait_engineer"}) == {"status": "recorded"}
+    assert connection.calls == [
+        ("adopt_tradition_category", {"category_id": "tradition_discovery"}),
+        ("activate_tradition", {"tradition_id": "tr_expansion_reach_for_the_stars"}),
+        ("activate_ascension_perk", {"perk_id": "ap_transcendent_learning"}),
+        ("finish_council_agenda", {"early": True}),
+        ("set_council_agenda", {"agenda_id": "agenda_infinite_opportunities_gestalt"}),
+        ("assign_envoy_first_contact", {"envoy_id": "10", "first_contact_id": "8"}),
+        ("unassign_envoy", {"envoy_id": "11"}),
+        ("pick_leader_trait", {"leader_id": "110", "trait_id": "leader_trait_engineer"}),
+    ]
+
+    with pytest.raises(ToolError):
+        invoke(server, "finish_council_agenda", {"early": 1})
+
+    from stellaris_autopilot.direct import NATIVE_ACTIONS
+
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    raw["allowed_native_actions"] = sorted(NATIVE_ACTIONS)
+    config_path.write_text(json.dumps(raw), encoding="utf-8")
+    listed_actions = invoke(direct.build_direct_server(config_path), "list_actions")
+    assert {item["id"] for item in listed_actions if item.get("tool")} >= {
+        "adopt_tradition_category", "activate_tradition", "activate_ascension_perk",
+        "finish_council_agenda", "set_council_agenda", "assign_envoy_first_contact",
+        "unassign_envoy", "pick_leader_trait",
+    }
+
+    unknown = _GovernanceConnection({"date": "2209.08.24", "governance": {"known": False}})
+    assert invoke(direct.build_direct_server(config_path, connection=unknown), "list_governance")["status"] == "blocked"

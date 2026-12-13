@@ -219,13 +219,31 @@ def test_edict_activation_requires_exact_scaled_unity_payment():
     assert verify_extended(before, _after_edict(), command) is True
     assert verify_extended(before, _after_edict(unity=39.0), command) is True  # size factor 1.1
     assert verify_extended(before, _after_edict(unity=45.0), command) is True  # size factor 0.5 (live 4.5.2)
-    assert verify_extended(before, _after_edict(unity=50.0), command) is False  # no payment
+    assert verify_extended(before, _after_edict(unity=50.0), command) is True  # covered by edict fund
     assert verify_extended(before, _after_edict(influence=90.0), command) is False  # wrong resource
     assert verify_extended(before, _after_edict(energy=210.0), command) is False  # a gain
     assert verify_extended(before, _after_edict(start="2199.12.30"), command) is False
     missing = _after_edict()
     missing["country_controls"]["edicts"].pop("farming_subsidies")
     assert verify_extended(before, missing, command) is False
+    assert cc.verify_country_command(
+        before, _after_edict(unity=50.0), cc.ResolvedCountryCommand(cc.country_request("activate_edict", None, edict="fortify_the_border"))
+    ) is False
+
+
+def test_unstable_research_stockpiles_do_not_break_country_verification():
+    before = _state(physics_research=100.0, society_research=200.0, engineering_research=300.0)
+    cmd_edict = resolve_extended(before, _edict())
+    after_edict = _after_edict(unity=50.0, physics_research=145.0, society_research=250.0, engineering_research=280.0)
+    assert verify_extended(before, after_edict, cmd_edict) is True
+
+    cmd_policy = resolve_extended(before, _policy())
+    after_policy = _after_policy(physics_research=145.0, society_research=250.0, engineering_research=280.0)
+    assert verify_extended(before, after_policy, cmd_policy) is True
+
+    cmd_deact = resolve_extended(before, _edict("deactivate_edict", "farming_subsidies"))
+    after_deact = _state(extra="", physics_research=145.0, society_research=250.0, engineering_research=280.0)
+    assert verify_extended(before, after_deact, cmd_deact) is True
 
 
 def test_unscaled_edict_cost_must_match_exactly():

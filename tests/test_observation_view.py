@@ -106,3 +106,43 @@ def test_brief_events_lift_title_and_options_from_catalog_definition():
     assert events[0]["player_event_id"] == "1"
     assert events[0]["title"] == "Hostile Fleet"
     assert events[0]["options"] == [{"index": 0, "name": "OK"}, {"index": 1, "name": "Ignore"}]
+
+
+def test_brief_view_compacts_governance_envoys_and_pending_trait_leaders():
+    observed = {
+        "snapshot": "s",
+        "state": {
+            "date": "2215.04.06",
+            "governance": {
+                "known": True,
+                "tradition_categories": ["tradition_expansion"],
+                "traditions": ["tr_expansion_adopt"],
+                "ascension_perks": ["ap_transcendent_learning"],
+                "last_picked_tradition": "tr_expansion_adopt",
+                "council_agenda": "agenda_gestalt_purge_traits",
+                "council_agenda_progress": 7038.0,
+                "council_agenda_cooldowns": {"agenda_x": {"council_agenda": "agenda_x", "start_date": "2231.01.01"}},
+                "first_contacts": {"8": {"id": "8", "owner": "0", "status": "in_progress", "leader": None}},
+                "envoys": {
+                    "1": {"id": "1", "idle": True, "location": None, "cooldown": None},
+                    "2": {"id": "2", "idle": False,
+                          "location": {"type": "first_contact_system", "assignment": "first_contact", "id": "8"},
+                          "cooldown": 100},
+                },
+                "leaders_with_traits": {
+                    "110": {"id": "110", "class": "scientist", "level": 3, "available_trait_selections": 1,
+                            "available_traits": ["leader_trait_engineer"], "traits": ["leader_trait_psionic"]},
+                    "111": {"id": "111", "class": "official", "level": 3, "available_trait_selections": 0,
+                            "available_traits": ["leader_trait_spycraft_2"], "traits": ["leader_trait_spycraft"]},
+                },
+                "leaders_by_id": {"110": {}, "111": {}, "299": {}},
+            },
+        },
+    }
+    gov = apply_observation_view(observed, "brief")["state"]["governance"]
+    assert gov["tradition_categories"] == ["tradition_expansion"]
+    assert gov["council_agenda"] == "agenda_gestalt_purge_traits"
+    assert [e["id"] for e in gov["envoys"]["idle"]] == ["1"]
+    assert [e["id"] for e in gov["envoys"]["assigned"]] == ["2"]
+    assert [leader["id"] for leader in gov["leaders_with_traits"]] == ["110"]
+    assert "leaders_by_id" not in gov

@@ -39,6 +39,8 @@ try:
                 result = script.exports_sync.bindwindow(*message["arguments"])
             elif method == "finish_attachment":
                 result = script.exports_sync.finishattachment(*message["arguments"])
+            elif method == "submit_governance":
+                result = script.exports_sync.submit_governance(*message["arguments"])
             elif method == "close":
                 print(json.dumps({"request_id": message["request_id"], "result": {"closed": True}}), flush=True)
                 break

@@ -54,6 +54,7 @@ from .army_commands import army_request, starbase_army_planets
 from .claim_commands import claim_request
 from .war_commands import war_request
 from .ship_design_commands import ship_design_request
+from .governance_commands import governance_request
 from .species_rights_commands import species_right_request
 from .decision_commands import (ResolvedDecisionCommand, decision_definition, decision_outcome, decision_request)
 from .intent_plan import propose_plan
@@ -612,6 +613,9 @@ class DirectConnection:
 
     def ship_design_command(self, kind: str, **payload) -> dict:
         return self._extended(ship_design_request(kind, **payload))
+
+    def governance_command(self, kind: str, **payload) -> dict:
+        return self._extended(governance_request(kind, **payload))
 
     def _extended(self, request) -> dict:
         if self.native_bridge is None:
@@ -1864,6 +1868,81 @@ def build_direct_server(config_path: Path, *, native_bridge: NativeResearchBridg
                                 ship_id=ship_id, design_id=design_id)
 
     @server.tool(annotations=readonly)
+    async def list_governance() -> dict:
+        """List adopted tradition categories, traditions, perks, council agenda, first contacts, envoys and leader trait picks.
+
+        Reads the latest snapshot only; never publishes a command. Use
+        request_observation first for a fresh dump.
+        """
+        observed = await call_write(connection.observe)
+        state = observed.get("state") if isinstance(observed, dict) else None
+        gov = state.get("governance") if isinstance(state, dict) else None
+        if not isinstance(gov, dict) or gov.get("known") is not True:
+            return {"status": "blocked",
+                    "reason": "Governance, first contacts and leaders are not exactly observable in this snapshot"}
+        envoys = gov.get("envoys") if isinstance(gov.get("envoys"), dict) else {}
+        return {
+            "status": "observed",
+            "snapshot": observed.get("snapshot"),
+            "date": state.get("date"),
+            "tradition_categories": list(gov.get("tradition_categories") or []),
+            "traditions": list(gov.get("traditions") or []),
+            "ascension_perks": list(gov.get("ascension_perks") or []),
+            "last_picked_tradition": gov.get("last_picked_tradition"),
+            "council_agenda": gov.get("council_agenda"),
+            "council_agenda_progress": gov.get("council_agenda_progress"),
+            "council_agenda_cooldowns": list((gov.get("council_agenda_cooldowns") or {}).values()),
+            "first_contacts": list((gov.get("first_contacts") or {}).values()),
+            "envoys": {
+                "idle": [e for e in envoys.values() if isinstance(e, dict) and e.get("idle") is True],
+                "assigned": [e for e in envoys.values() if isinstance(e, dict) and e.get("idle") is not True],
+            },
+            "leaders_with_traits": list((gov.get("leaders_with_traits") or {}).values()),
+        }
+
+    @server.tool(annotations=writing)
+    async def adopt_tradition_category(category_id: str) -> dict:
+        """Adopt one tradition tree category (for example tradition_discovery) through the normal command."""
+        return await call_write(connection.governance_command, "adopt_tradition_category", category_id=category_id)
+
+    @server.tool(annotations=writing)
+    async def activate_tradition(tradition_id: str) -> dict:
+        """Activate one tradition inside an adopted tradition tree through the normal command."""
+        return await call_write(connection.governance_command, "activate_tradition", tradition_id=tradition_id)
+
+    @server.tool(annotations=writing)
+    async def activate_ascension_perk(perk_id: str) -> dict:
+        """Activate one ascension perk into an open slot through the normal command."""
+        return await call_write(connection.governance_command, "activate_ascension_perk", perk_id=perk_id)
+
+    @server.tool(annotations=writing)
+    async def finish_council_agenda(early: StrictBool = False) -> dict:
+        """Finish the active council agenda (or early-finish for unity when early=True)."""
+        return await call_write(connection.governance_command, "finish_council_agenda", early=early)
+
+    @server.tool(annotations=writing)
+    async def set_council_agenda(agenda_id: str) -> dict:
+        """Set the empire's active council agenda through the normal command."""
+        return await call_write(connection.governance_command, "set_council_agenda", agenda_id=agenda_id)
+
+    @server.tool(annotations=writing)
+    async def assign_envoy_first_contact(envoy_id: str, first_contact_id: str) -> dict:
+        """Assign one observed envoy to one observed first contact site."""
+        return await call_write(connection.governance_command, "assign_envoy_first_contact",
+                                envoy_id=envoy_id, first_contact_id=first_contact_id)
+
+    @server.tool(annotations=writing)
+    async def unassign_envoy(envoy_id: str) -> dict:
+        """Unassign one observed envoy from its current assignment."""
+        return await call_write(connection.governance_command, "unassign_envoy", envoy_id=envoy_id)
+
+    @server.tool(annotations=writing)
+    async def pick_leader_trait(leader_id: str, trait_id: str) -> dict:
+        """Select one available trait from a leader's pending trait selection pool."""
+        return await call_write(connection.governance_command, "pick_leader_trait",
+                                leader_id=leader_id, trait_id=trait_id)
+
+    @server.tool(annotations=readonly)
     async def list_diplomacy() -> dict:
         """List our side of every known relation: contact, communications, hostility and border state.
 
@@ -2052,7 +2131,15 @@ def build_direct_server(config_path: Path, *, native_bridge: NativeResearchBridg
                                     "propose_non_aggression_pact": "Propose a non-aggression pact (recipient decides)",
                                     "propose_research_agreement": "Propose a research agreement (recipient decides)",
                                     "propose_commercial_pact": "Propose a commercial pact (recipient decides)",
-                                    "propose_migration_pact": "Propose a migration pact (recipient decides)"}[action]}
+                                    "propose_migration_pact": "Propose a migration pact (recipient decides)",
+                                    "adopt_tradition_category": "Adopt one tradition tree category with normal unity payment",
+                                    "activate_tradition": "Activate one tradition in an adopted category with normal payment",
+                                    "activate_ascension_perk": "Activate one ascension perk into an open slot",
+                                    "finish_council_agenda": "Finish (or early-finish for unity) the active council agenda",
+                                    "set_council_agenda": "Select a new active council agenda",
+                                    "assign_envoy_first_contact": "Assign one envoy to an observed first contact",
+                                    "unassign_envoy": "Unassign an envoy from its current mission",
+                                    "pick_leader_trait": "Choose one available trait from a leader's pending trait pick"}[action]}
                    for action in config.allowed_native_actions])
 
     @server.tool(annotations=readonly)

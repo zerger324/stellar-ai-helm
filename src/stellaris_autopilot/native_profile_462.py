@@ -12,6 +12,49 @@ CORONA_BOREALIS_462_SHA256 = "acacab222b23eac42b350ce6f0eb951b036cde3c6f282625de
 # - 0x5295d0: CEventManager::LoadFile wrapper target (via vbtable thunk 0x52e070)
 # - 0x335a128: CZoneSlot pool root (CDistrict -> CZoneSlot -> CZone indirection)
 _EXTRA_462_RVAS = frozenset({0x5295d0, 0x335a128})
+_GOVERNANCE_462_RVAS = frozenset(
+    {
+        # 24 new 4.6.2 governance code RVAs
+        0x1CAF90,
+        0x1CAFD0,
+        0x25B2F0,
+        0x25B340,
+        0x4E6DA0,
+        0x558B20,
+        0x690DB0,
+        0x78C840,
+        0x78CD70,
+        0x78CE00,
+        0x78D440,
+        0x790150,
+        0x790260,
+        0x792500,
+        0x796A20,
+        0x796A90,
+        0x796C30,
+        0x796CA0,
+        0x7A1850,
+        0x7A18A0,
+        0x7A1CD0,
+        0xD02DD0,
+        0x1ED65D0,
+        0x1ED6AB0,
+        # 6 new .rdata command vtable RVAs
+        0x25333D8,
+        0x2533490,
+        0x2587970,
+        0x2587E18,
+        0x2588320,
+        0x25C1168,
+        # 6 new .data database / pool / sentinel RVAs
+        0x33573E8,
+        0x3357708,
+        0x3357710,
+        0x33579E8,
+        0x3358230,
+        0x335A108,
+    }
+)
 _ALLOWED_LARGE_HEX = frozenset({0xFFFFFF, 0x1000000, 0x7FFFFFFF, 0xFFFFFFFF}) | _EXTRA_462_RVAS
 
 _JS_TOKEN = re.compile(
@@ -179,13 +222,20 @@ _SIGNATURES_462: tuple[tuple[int, str], ...] = (
     (0x174470, "40534883ec204883792810488bd9720e8339017409488b4910e88288bb01c643"),
     (0x1797c0, "40534883ec204883793010488bd9720f837908017409488b4918e83135bb01c6"),
     (0x1c9600, "b001c3cccccccccccccccccccccccccc4883ec28488bd1488d0d727d3502e83d"),
+    (0x1caf90, "40534883ec20488d05139f3602488bd9488901f6c201740aba30000000e82a1e"),
+    (0x1cafd0, "40534883ec20488d05d39e3602488bd9488901f6c201740aba28000000e8ea1d"),
+    (0x25b2f0, "4883ec28b930000000e8a21af90133d24889442430488d0dcc802d02c74008ff"),
+    (0x25b340, "4883ec28b930000000e8521af90133d24889442430488d0d34812d02c74008ff"),
     (0x298090, "4883ec28b920000000e8024df501488b0d630f0c03488944243048c7442430ff"),
     (0x2981c0, "4883ec28b920000000e8d24bf501488b0d2b0e0c03488944243048c7442430ff"),
     (0x2e8bd0, "48895c2408574883ec20488bf933db488b0dea1707034885c9740f488b894001"),
     (0x46e5a0, "4883ec38b928000000e8f2e7d701488b0ddba5ee02488bd04889442440488b05"),
+    (0x4e6da0, "48895c242048894c24085556574154415541564157488dac2410feffff4881ecf00200004d8b"),
     (0x5295d0, "48895c2410488974241848897c242055488dac24a0fbffff4881ec6005000041"),
+    (0x558b20, "4889542410534883ec504c8b89a80000004c8bc1498bd94180790400750f6690"),
     (0x605d60, "48895c2408574883ec20488d05ff25ee01c741340000000048894120488bd948"),
     (0x690730, "48895c240848896c24104889742418574883ec300fb6ea488bf9488d05f7503a"),
+    (0x690db0, "48895c2408574883ec2048837948108bfa488bd9720f837920017409488b4930e83bbf69"),
     (0x781640, "40534883ec20488d056338db01488bd9488901f6c201740aba38000000e87ab7"),
     (0x781670, "40555356574154415541564157488dac2498fdffff4881ec68030000488bf148"),
     (0x781ec0, "4055574154415641574881ecc0030000488d6c242048899dd80300004889b5e8"),
@@ -197,16 +247,34 @@ _SIGNATURES_462: tuple[tuple[int, str], ...] = (
     (0x789a10, "4883ec38b920000000e88233a601488b0dbbe1bc0248c7442420fffffffff20f"),
     (0x789c80, "4883ec38b920000000e81231a601488bd04889442440488b0533f6bc02b9ffff"),
     (0x78a0e0, "4883ec284c8b05fd00bd024c8bd24c8bc94d85c074288b51208bc225ffffff00"),
+    (
+        0x78c840,
+        "48895c2408488974241048897c24185541544155415641"
+        "57488dac2420ffffff4881ece0010000488bf1488b1577",
+    ),
+    (0x78cd70, "40534883ec20488b156bd4bc024885d2742a448b4120418bc025ffffff003b42"),
+    (0x78ce00, "48895c2408488974241048897c2418554154415541564157488dac2400ffffff4881ec00020000488bf1"),
+    (0x78d440, "48895c240848897424205557415441564157488dac2460ffffff4881eca00100004c"),
     (0x78f900, "488954241055565741544155415641574881ecd0010000488d6c242048899df00100004c"),
     (0x78fe80, "48895c240848895424105556574154415541564157488d6c24f04881ec100100004c8bf1"),
+    (0x790150, "405341554883ec3848896c24504c8be94889742458488b350477bc0248897c24"),
+    (0x790260, "48895c240848896c2418488974242048895424105741544155415641574881ec9001"),
     (0x7904c0, "48895c2408574883ec20488b15179dbc02488bf94885d2742a448b4130418bc0"),
+    (0x792500, "48895c2408574883ec2048837950108bfa488bd9720f837928017409488b4938e8eb"),
+    (0x796a20, "4883ec284c8b05bd37bc024c8bd24c8b59284d85c0742b448b4920418bc125ff"),
+    (0x796a90, "40554883ec60488d6c242048895d5048897d58488bf9488b153b37bc024885d2"),
+    (0x796c30, "4883ec284c8b51284c8bda4d85d274574c8b05a135bc024d85c0742b448b4920"),
+    (0x796ca0, "488b154135bc024c8bc94885d2742a448b4120418bc025ffffff003b42207319"),
     (0x796cf0, "40534883ec20488d05b3e1d901488bd9488901f6c201740abaf8000000e8ca60"),
     (0x796f20, "48895c2408574883ec20488b15b732bc02488bf94885d2742a448b4120418bc0"),
     (0x797020, "48895c241048897424185557415441564157488d6c24c94881ec00010000488b"),
     (0x798320, "4c8bc2b201e9d6020000cccccccccccc40554881ec80000000488d6c24304889"),
     (0x7a1580, "4883ec28b930000000e812b8a401488bc8488944243033d2c74008ffffffff89"),
+    (0x7a1850, "4883ec28b928000000e842b5a40133d24889442430488d0dac65de01c74008ff"),
+    (0x7a18a0, "4883ec28b928000000e8f2b4a40133d24889442430488d0d646ade01c74008ff"),
     (0x7a1bf0, "4883ec28b958000000e8a2b1a4014889442430c74008ffffffff33d289500cc7"),
     (0x7a1c60, "4883ec28b958000000e832b1a4014889442430c74008ffffffff33d289500cc7"),
+    (0x7a1cd0, "4883ec28b958000000e8c2b0a4014889442430c74008ffffffff33d289500cc7"),
     (0x7a1d30, "4883ec28b938000000e862b0a401488bc8488944243033d2c74008ffffffff89"),
     (0x7a23d0, "40534883ec20b9f8000000e8c0a9a40133c94889442430488bd889480c668948"),
     (0x7a2540, "4883ec28b930000000e852a8a40133d24889442430488d0d7440de01c74008ff"),
@@ -247,6 +315,7 @@ _SIGNATURES_462: tuple[tuple[int, str], ...] = (
     (0xbde470, "4883ec28b928000000e822e9600133d24889442430488d0de4949d01c74008ff"),
     (0xc1fe70, "48895c242055488dac2470fbffff4881ec90050000b978050000e811cf5c0148"),
     (0xd02b10, "4883ec28b938000000e882a24e0133d24889442430488d0d14e48b01c74008ff"),
+    (0xd02dd0, "4883ec28b958000000e8c29f4e014889442430c74008ffffffff33d289500cc7"),
     (0xdeb860, "4883ec28488bc148c1e820480fbec04883c0010f84a30000004883f801744b48"),
     (0xdf19c0, "4c8b0d498156024c8bc1899130050000c78134050000ffffffff4d85c974258b"),
     (0xf5e5f0, "40534883ec20440fb64204488bd94183e8010f84450100004183e8010f84a200"),
@@ -255,6 +324,8 @@ _SIGNATURES_462: tuple[tuple[int, str], ...] = (
     (0x1d2cd10, "e9efed4c00cccccccccccccccccccccc48895c2408574883ec200f57c0488bd9"),
     (0x1ed59f0, "4883ec38488b155d4948014c8d5124440fb659344885d2742a448b4120418bc0"),
     (0x1ed5a60, "48895c241048896c2418574883ec204c8b05e2484801488bea488bf94d85c074"),
+    (0x1ed65d0, "40564883ec30488b157b3d480148895c24404c897424284c8bf14c897c242048"),
+    (0x1ed6ab0, "48895c24084889742410574883ec20488bd9488d5128488b0d1b0f4801e84e20"),
     (0x21ecda0, "40534883ec20488bd9eb0f488bcbe8d914030085c07413488bcbe8b544010048"),
     (0x21ecde4, "e9b7ffffffcccccc488bc44c8948204c8940184889501053565741564883ec38"),
 )
@@ -552,10 +623,37 @@ def _signature_guard_462() -> str:
     )
 
 
-def render_462_source(root: Path, source_names: Sequence[str]) -> str:
+def _audit_462_extra_source(extra_source: str) -> str:
+    allowed = set(_RVA_462.values()) | _GOVERNANCE_462_RVAS | _ALLOWED_LARGE_HEX
+    seen_gov: set[int] = set()
+    for match in _JS_TOKEN.finditer(extra_source):
+        token = match.group(0)
+        if not token.startswith(("0x", "0X")):
+            continue
+        val = int(token, 16)
+        if val in _GOVERNANCE_462_RVAS:
+            seen_gov.add(val)
+        elif val > 0x150000 and val not in allowed:
+            raise ValueError(f"Unmapped 4.6.2 RVA token in governance JS code: {token}")
+    if seen_gov != _GOVERNANCE_462_RVAS:
+        missing = sorted(hex(x) for x in _GOVERNANCE_462_RVAS - seen_gov)
+        raise ValueError(f"Native 4.6.2 governance RVA inventory changed; missing: {missing}")
+    return extra_source
+
+
+def render_462_source(
+    root: Path,
+    source_names: Sequence[str],
+    extra_names: Sequence[str] = (),
+) -> str:
     """Render the full Corona Borealis v4.6.2 Frida JS agent with verified guards and RVAs."""
     assert not (set(_RVA_462) & _EXTRA_462_RVAS)
+    assert not (set(_RVA_462.values()) & _GOVERNANCE_462_RVAS)
     raw = "\n".join((Path(root) / name).read_text(encoding="utf-8") for name in source_names)
     patched = _apply_462_transforms(raw)
     translated = _translate_462_rvas(patched)
+    if extra_names:
+        extra_raw = "\n".join((Path(root) / name).read_text(encoding="utf-8") for name in extra_names)
+        audited = _audit_462_extra_source(extra_raw)
+        return "\n".join([_signature_guard_462(), translated, audited])
     return "\n".join([_signature_guard_462(), translated])

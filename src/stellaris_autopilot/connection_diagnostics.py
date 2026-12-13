@@ -24,6 +24,9 @@ _ACTION_KINDS = frozenset({
     "harm_relations", "improve_relations", "propose_embassy", "propose_non_aggression_pact",
     "propose_research_agreement", "propose_commercial_pact", "propose_migration_pact", "enact_planet_decision", "set_species_right", "queue_starbase_module", "queue_starbase_building", "recruit_army", "add_system_claim",
     "declare_war", "offer_peace", "set_ship_design",
+    "adopt_tradition_category", "activate_tradition", "activate_ascension_perk",
+    "finish_council_agenda", "set_council_agenda", "assign_envoy_first_contact",
+    "unassign_envoy", "pick_leader_trait",
 })
 
 

@@ -19,6 +19,7 @@ from .army_commands import observe_army_queues
 from .claim_commands import observe_claims
 from .war_commands import observe_wars
 from .ship_design_commands import observe_ships
+from .governance_commands import observe_governance
 
 
 class SaveError(ValueError):
@@ -532,7 +533,12 @@ def _planet_district_levels(root: PDXNode, planet: dict) -> dict:
     return {'districts_known': True, 'district_levels': levels}
 
 
-def _zone_buildings(zone: PDXNode, buildings: PDXNode | None) -> dict[str, Any]:
+def _zone_buildings(
+    zone: PDXNode, buildings: PDXNode | None, *, allow_omitted_empty: bool = False
+) -> dict[str, Any]:
+    building_entries = zone.get_all('buildings')
+    if not building_entries and allow_omitted_empty and buildings is not None:
+        return {'buildings_known': True, 'buildings_by_id': {}}
     building_refs = _single_node(zone, 'buildings')
     if building_refs is None or buildings is None:
         return {'buildings_known': False, 'buildings_by_id': None}
@@ -561,7 +567,8 @@ def _zone_entry(
         return None
     extra = {'zone_slot_id': zone_slot_id, 'slot_key': slot_key} if zone_slot_id is not None else {}
     summary = {'id': zone_id, 'district_id': district_id, 'district_type': district_type,
-               'slot_index': slot_index, **extra, 'type': zone_type, **_zone_buildings(zone, buildings)}
+               'slot_index': slot_index, **extra, 'type': zone_type,
+               **_zone_buildings(zone, buildings, allow_omitted_empty=zone_slot_id is not None)}
     slot = {'slot_index': slot_index, 'occupied': True, 'zone_id': zone_id, 'type': zone_type, **extra}
     return summary, slot
 
@@ -1075,6 +1082,7 @@ def normalize_gamestate(root: PDXNode, path: Path, *, country_id: str | None = N
         'diplomacy': observe_diplomacy(root, country_id) if country_id == '0' else {'known': False, 'by_country': {}},
         'planet_modifiers': observe_planet_modifiers(root, [planet['id'] for planet in planets]),
         'species_rights': observe_species_rights(root, country_id) if country_id == '0' else {'known': False, 'entries': {}},
+        'governance': observe_governance(root, country_id),
         'fleets': fleets,
         'planets': planets,
         'fleets_by_id': {fleet['id']: fleet for fleet in fleets},

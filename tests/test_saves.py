@@ -698,3 +698,27 @@ def test_empire_build_active_policies_does_not_mask_duplicate_policies(tmp_path)
         'known': True,
         'value': [{'policy': 'war_philosophy', 'selected': 'unrestricted_wars'}],
     }
+
+
+def test_v462_empty_specialization_zone_without_buildings_block_is_known_empty(tmp_path):
+    from stellaris_autopilot.native import building_request, resolve_building
+
+    empty_zone_save = (
+        V462_SAVE
+        .replace('zone_slots={ 1929379843 }', 'zone_slots={ 1929379843 }')
+        .replace('1929379843={ zone_slot="slot_energy" }', '1929379843={ zone_slot="slot_energy" zone=620 }')
+        .replace('zones={\n  612={', 'zones={\n  620={ type="zone_energy" }\n  612={')
+        + '\nconstruction={ queue_mgr={ queues={ 3959422976={ owner=0 type=planet simultaneous=1 location={ type=2 id=8 } } } } item_mgr={ items={} } }\n'
+    )
+    state = read_save(write_save(tmp_path, empty_zone_save))
+    zone = state['planets_by_id']['8']['zones_by_id']['620']
+    assert zone['type'] == 'zone_energy'
+    assert zone['buildings_known'] is True
+    assert zone['buildings_by_id'] == {}
+    resolved = resolve_building(state, building_request('8', '620', 'building_energy_grid'))
+    assert resolved.zone_id == '620' and resolved.colony_id == '4060086272' and resolved.queue_id == '3959422976'
+
+    malformed = empty_zone_save.replace('620={ type="zone_energy" }', '620={ type="zone_energy" buildings=0 }')
+    bad_state = read_save(write_save(tmp_path, malformed))
+    assert bad_state['planets_by_id']['8']['zones_by_id']['620']['buildings_known'] is False
+    assert bad_state['planets_by_id']['8']['zones_by_id']['620']['buildings_by_id'] is None

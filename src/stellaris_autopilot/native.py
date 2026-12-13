@@ -408,7 +408,7 @@ class NativeResearchBridge:
                 self.process.stdin.flush()
                 reply = self._read()
                 result = reply.get("result")
-                token = arguments[0]["token"] if method == "enqueue" else arguments[0]
+                token = arguments[0]["token"] if method in {"enqueue", "submit_governance"} else arguments[0]
                 if (type(reply.get("request_id")) is not int or reply["request_id"] != expected
                         or not isinstance(result, dict) or result.get("token") != token):
                     raise ValueError("Native RPC correlation failed; refusing further requests")

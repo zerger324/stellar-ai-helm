@@ -31,15 +31,18 @@ from .war_commands import (WarRequest, ResolvedWarCommand, resolve_war_command, 
                            native_war_payload)
 from .ship_design_commands import (ShipDesignRequest, ResolvedShipDesignCommand, resolve_ship_design_command,
                                    verify_ship_design_command, native_ship_design_payload)
+from .governance_commands import (GovernanceRequest, ResolvedGovernanceCommand, resolve_governance_command,
+                                  verify_governance_command, native_governance_payload)
 
 
 REQUEST_TYPES = (ShipRequest, PlanetRequest, FleetRequest, ColonyShipRequest, CountryRequest, ControlRequest,
                  EventRequest, DiplomacyRequest, DecisionRequest, SpeciesRightRequest,
-                 StarbaseRequest, ArmyRequest, ClaimRequest, WarRequest, ShipDesignRequest)
+                 StarbaseRequest, ArmyRequest, ClaimRequest, WarRequest, ShipDesignRequest, GovernanceRequest)
 RESOLVED_TYPES = (ShipConstruction, ResolvedPlanetCommand, FleetOperation, ColonyShipConstruction,
                   ResolvedCountryCommand, ResolvedControlCommand, ResolvedEventCommand, ResolvedDiplomacyCommand,
                   ResolvedDecisionCommand, ResolvedSpeciesRightCommand, ResolvedStarbaseCommand,
-                  ResolvedArmyCommand, ResolvedClaimCommand, ResolvedWarCommand, ResolvedShipDesignCommand)
+                  ResolvedArmyCommand, ResolvedClaimCommand, ResolvedWarCommand, ResolvedShipDesignCommand,
+                  ResolvedGovernanceCommand)
 
 
 def resolve_extended(state, request):
@@ -73,6 +76,8 @@ def resolve_extended(state, request):
         return resolve_war_command(state, request)
     if isinstance(request, ShipDesignRequest):
         return resolve_ship_design_command(state, request)
+    if isinstance(request, GovernanceRequest):
+        return resolve_governance_command(state, request)
     raise ValueError("Unsupported extended native request")
 
 
@@ -107,6 +112,8 @@ def verify_extended(before, after, command):
         return verify_war_command(before, after, command)
     if isinstance(command, ResolvedShipDesignCommand):
         return verify_ship_design_command(before, after, command)
+    if isinstance(command, ResolvedGovernanceCommand):
+        return verify_governance_command(before, after, command)
     return False
 
 
@@ -149,4 +156,6 @@ def extended_payload(command, token):
         return native_war_payload(command, token)
     if isinstance(command, ResolvedShipDesignCommand):
         return native_ship_design_payload(command, token)
+    if isinstance(command, ResolvedGovernanceCommand):
+        return native_governance_payload(command, token)
     raise ValueError("Unsupported resolved native command")

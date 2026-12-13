@@ -27,7 +27,7 @@ _BRIEF_STATE = (
     "fleets", "ships", "wars", "claims", "construction", "diplomacy",
     "army_queues", "starbase_slots", "control_state",
     "planets", "research", "pending_events", "species_rights", "policies_edicts",
-    "availability",
+    "governance", "availability",
 )
 _BRIEF_TOP = ("status", "snapshot", "modified_at", "date", "deferred_verification", "observe_timings")
 
@@ -74,10 +74,50 @@ def _compact_brief_state(state: dict) -> dict:
     policies = _brief_policies(state)
     if policies is not None:
         compact["policies_edicts"] = policies
+    governance = _brief_governance(state)
+    if governance is not None:
+        compact["governance"] = governance
     availability = _brief_availability(state)
     if availability is not None:
         compact["availability"] = availability
     return compact
+
+
+def _brief_governance(state: dict):
+    gov = state.get("governance")
+    if gov is None:
+        return None
+    if not isinstance(gov, dict) or gov.get("known") is not True:
+        return gov
+    envoys = gov.get("envoys") if isinstance(gov.get("envoys"), dict) else {}
+    return {
+        "known": True,
+        "tradition_categories": list(gov.get("tradition_categories") or []),
+        "traditions": list(gov.get("traditions") or []),
+        "ascension_perks": list(gov.get("ascension_perks") or []),
+        "last_picked_tradition": gov.get("last_picked_tradition"),
+        "council_agenda": gov.get("council_agenda"),
+        "council_agenda_progress": gov.get("council_agenda_progress"),
+        "council_agenda_cooldowns": list((gov.get("council_agenda_cooldowns") or {}).values()),
+        "first_contacts": list((gov.get("first_contacts") or {}).values()),
+        "envoys": {
+            "idle": [{"id": e.get("id"), "cooldown": e.get("cooldown")}
+                     for e in envoys.values() if isinstance(e, dict) and e.get("idle") is True],
+            "assigned": [{"id": e.get("id"), "location": e.get("location"), "cooldown": e.get("cooldown")}
+                         for e in envoys.values() if isinstance(e, dict) and e.get("idle") is not True],
+        },
+        "leaders_with_traits": [
+            {
+                "id": entry.get("id"),
+                "class": entry.get("class"),
+                "level": entry.get("level"),
+                "available_trait_selections": entry.get("available_trait_selections"),
+                "available_traits": entry.get("available_traits"),
+            }
+            for entry in (gov.get("leaders_with_traits") or {}).values()
+            if isinstance(entry, dict) and (entry.get("available_trait_selections") or 0) > 0
+        ],
+    }
 
 
 def _brief_planets(state: dict):

@@ -20,6 +20,7 @@ SOURCES = ("native_research.js", "native_ship.js", "native_ship_colony.js",
 LEGACY_ONLY_SOURCES = ("native_country.js", "native_control.js", "native_events.js", "native_diplomacy.js", "native_decision.js",
                        "native_species_rights.js", "native_starbase.js", "native_army.js", "native_claim.js", "native_war.js", "native_ship_design.js",
                        "native_availability.js")
+CORONA_462_ONLY_SOURCES = ("native_governance.js",)
 
 # Each entry was re-identified in the 4.5.3 executable; this is not a uniform shift.
 _RVA_453 = {
@@ -123,7 +124,7 @@ def render_native_source(build: NativeBuild, root: Path) -> str:
     if build_for_hash(build.sha256) != build:
         raise ValueError("Unreviewed native profile")
     if build.sha256 == CORONA_BOREALIS_462_SHA256:
-        return render_462_source(root, SOURCES + LEGACY_ONLY_SOURCES)
+        return render_462_source(root, SOURCES + LEGACY_ONLY_SOURCES, CORONA_462_ONLY_SOURCES)
     source = "\n".join((Path(root) / name).read_text(encoding="utf-8") for name in SOURCES)
     if build.sha256 == LEGACY_SHA256:
         return "\n".join([source, *((Path(root) / name).read_text(encoding="utf-8")

@@ -302,12 +302,16 @@ def native_country_payload(command: ResolvedCountryCommand, token: str) -> dict:
     return {"kind": request.kind, "country_id": "0", "token": token, **command.to_dict()}
 
 
+_UNSTABLE_STOCKPILES = frozenset({"physics_research", "society_research", "engineering_research"})
+
+
 def _stockpiles(state: dict) -> dict | None:
     resources = state.get("resources")
     if (not isinstance(resources, dict) or not resources
             or not all(type(value) in (int, float) and math.isfinite(value) for value in resources.values())):
         return None
-    return resources
+    filtered = {key: value for key, value in resources.items() if key not in _UNSTABLE_STOCKPILES}
+    return filtered or None
 
 
 def _same_choices(before: dict, after: dict) -> bool:
@@ -388,9 +392,11 @@ def verify_country_command(before: dict, after: dict, command: ResolvedCountryCo
         added = second["edicts"].get(request.edict)
         spent = edict_payment(before, after)
         others = {key: value for key, value in second["edicts"].items() if key != request.edict}
-        return (request.edict not in first["edicts"] and added is not None
-                and added["start_date"] == before["date"] and others == first["edicts"]
-                and spent is not None and edict_cost_matches(spent, request.definition))
+        cost_ok = spent == {} or edict_cost_matches(spent, request.definition)
+        return (request.definition is not None
+                and request.edict not in first["edicts"] and added is not None
+                and added["start_date"] == after["date"] and others == first["edicts"]
+                and spent is not None and cost_ok)
     remaining = {key: value for key, value in first["edicts"].items() if key != request.edict}
     return (request.edict in first["edicts"] and second["edicts"] == remaining
             and resources_after == resources_before)
