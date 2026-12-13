@@ -497,19 +497,19 @@ function runFunctionalSuite() {
   const fcPool = makePool(0x335a108, 32);
   const fcOk = arena.alloc(0x340);
   new Ptr(fcOk.base).add(0x08).writeU32(3);
-  new Ptr(fcOk.base).add(0x30).writeU32(0);
+  new Ptr(fcOk.base).add(0x2c).writeU32(0);
   new Ptr(fcOk.base).add(0x320).writeU8(1);
   fcPool.entries.add(3 * 16 + 8).writePointer(fcOk.base);
 
   const fcOtherOwner = arena.alloc(0x340);
   new Ptr(fcOtherOwner.base).add(0x08).writeU32(4);
-  new Ptr(fcOtherOwner.base).add(0x30).writeU32(1);
+  new Ptr(fcOtherOwner.base).add(0x2c).writeU32(1);
   new Ptr(fcOtherOwner.base).add(0x320).writeU8(1);
   fcPool.entries.add(4 * 16 + 8).writePointer(fcOtherOwner.base);
 
   const fcDone = arena.alloc(0x340);
   new Ptr(fcDone.base).add(0x08).writeU32(5);
-  new Ptr(fcDone.base).add(0x30).writeU32(0);
+  new Ptr(fcDone.base).add(0x2c).writeU32(0);
   new Ptr(fcDone.base).add(0x320).writeU8(2);
   fcPool.entries.add(5 * 16 + 8).writePointer(fcDone.base);
 
@@ -918,17 +918,17 @@ function runGovStandalone() {
   const fcPool = makePool(0x335a108, 16);
   const fcOk = arena.alloc(0x340);
   new Ptr(fcOk.base).add(0x08).writeU32(3);
-  new Ptr(fcOk.base).add(0x30).writeU32(0);
+  new Ptr(fcOk.base).add(0x2c).writeU32(0);
   new Ptr(fcOk.base).add(0x320).writeU8(1);
   fcPool.entries.add(3 * 16 + 8).writePointer(fcOk.base);
   const fcWrongOwner = arena.alloc(0x340);
   new Ptr(fcWrongOwner.base).add(0x08).writeU32(4);
-  new Ptr(fcWrongOwner.base).add(0x30).writeU32(1);
+  new Ptr(fcWrongOwner.base).add(0x2c).writeU32(1);
   new Ptr(fcWrongOwner.base).add(0x320).writeU8(1);
   fcPool.entries.add(4 * 16 + 8).writePointer(fcWrongOwner.base);
   const fcFinished = arena.alloc(0x340);
   new Ptr(fcFinished.base).add(0x08).writeU32(5);
-  new Ptr(fcFinished.base).add(0x30).writeU32(0);
+  new Ptr(fcFinished.base).add(0x2c).writeU32(0);
   new Ptr(fcFinished.base).add(0x320).writeU8(2);
   fcPool.entries.add(5 * 16 + 8).writePointer(fcFinished.base);
 

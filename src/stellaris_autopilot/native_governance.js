@@ -266,7 +266,7 @@ function qsAssignEnvoyFirstContactCommand(request) {
     const fcId = Number(request.first_contact_id);
     qsLeaderObject(envoyId);
     const fc = qsFirstContactObject(fcId);
-    if (fc.add(0x30).readU32() !== 0) {
+    if (fc.add(0x2c).readU32() !== 0) {
         throw new NativePreconditionError('The first contact does not belong to country 0');
     }
     const status = fc.add(0x320).readU8();
