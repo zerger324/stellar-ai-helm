@@ -415,8 +415,9 @@ def _apply_462_transforms(source: str) -> str:
     text = _replace_exact(text, "planet.add(0xf7c).readS8()", "planet.add(0x10fc).readS8()", 1, "CColony.carrier_flag")
     text = _replace_exact(text, "planet.add(0xf78)", "planet.add(0x10f8)", 2, "CColony.carrier_queue")
 
-    text = _replace_exact(text, "starbase.add(0x884)", "starbase.add(0x874)", 3, "CStarbase.shipyard_build_queue")
-    text = _replace_exact(text, "starbase.add(0x880)", "starbase.add(0x870)", 2, "CStarbase.build_queue")
+    # Note: CStarbase.build_queue (+0x880) and CStarbase.shipyard_build_queue (+0x884)
+    # are unchanged in 4.6.2 (in CStarbase::Write @ 0x8b16b0, r13 = this + 0x10, so
+    # r13+0x870 = this+0x880 and r13+0x874 = this+0x884; verified live on Corona Borealis v4.6.2).
 
     text = _replace_exact(
         text,

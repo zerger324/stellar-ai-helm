@@ -348,7 +348,7 @@ function runFunctionalSuite() {
   new Ptr(bldgObj.base).add(0x20).writePointer(bldgTypes[0]);
   buildingPool.entries.add(buildingId * 16 + 8).writePointer(bldgObj.base);
 
-  // 5. Starbase + Design (CStarbase +0x874 / +0x870, stale +0x884 / +0x880 poisoned)
+  // 5. Starbase + Design (CStarbase +0x884 / +0x880 preserved in 4.6.2; +0x874 / +0x870 poisoned)
   const starbaseId = 15, stationId = 16, sbQueueId = 31, designId = 80;
   const designPool = makePool(0x3359b10, 128);
   const starbasePool = makePool(0x335a1f8, 128);
@@ -358,10 +358,10 @@ function runFunctionalSuite() {
   const starbaseObj = arena.alloc(0x900);
   new Ptr(starbaseObj.base).add(8).writeU32(starbaseId);
   new Ptr(starbaseObj.base).add(0x98).writeU32(stationId);
-  new Ptr(starbaseObj.base).add(0x870).writeU32(sbQueueId);
-  new Ptr(starbaseObj.base).add(0x874).writeU32(sbQueueId);
-  new Ptr(starbaseObj.base).add(0x880).writeU32(99999);
-  new Ptr(starbaseObj.base).add(0x884).writeU32(99999);
+  new Ptr(starbaseObj.base).add(0x870).writeU32(99999);
+  new Ptr(starbaseObj.base).add(0x874).writeU32(99999);
+  new Ptr(starbaseObj.base).add(0x880).writeU32(sbQueueId);
+  new Ptr(starbaseObj.base).add(0x884).writeU32(sbQueueId);
   starbasePool.entries.add(starbaseId * 16 + 8).writePointer(starbaseObj.base);
 
   const modDefaultType = arena.alloc(0x20);
